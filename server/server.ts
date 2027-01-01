@@ -87,7 +87,14 @@ function safeSlug(title: string): string {
   return cleaned || `note-${Date.now()}`;
 }
 
-function resolveSafePath(rootDir: string, relativePath: string): string | null {
+export function isValidToken(provided: string, expected: string): boolean {
+  if (!provided || !expected) return false;
+  const a = Buffer.from(provided);
+  const b = Buffer.from(expected);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+export function resolveSafePath(rootDir: string, relativePath: string): string | null {
   const normalized = relativePath.replace(/\\/g, '/').replace(/^\/+/, '');
   const full = path.resolve(rootDir, normalized);
   const absRoot = path.resolve(rootDir);
@@ -428,8 +435,13 @@ export async function startSakuraServer(opts?: {
     })
   );
 
-  // Health endpoint (public on loopback for readiness probe)
-  app.get('/health', async (_req, res) => {
+  // Health endpoint: minimal readiness probe unauthenticated; detailed
+  // status (paths, stats, key presence) only with the session token.
+  app.get('/health', async (req, res) => {
+    if (!isValidToken(String(req.headers['x-sakura-token'] ?? ''), token)) {
+      res.json({ status: 'ok', ok: true });
+      return;
+    }
     let goStatus: Record<string, unknown> | null = null;
     if (goUrl) {
       try {
@@ -456,7 +468,7 @@ export async function startSakuraServer(opts?: {
   // Auth guard for all /api/* routes
   app.use('/api', (req: Request, res: Response, next: NextFunction) => {
     const provided = String(req.headers['x-sakura-token'] ?? '');
-    if (!provided || provided !== token) {
+    if (!isValidToken(provided, token)) {
       res.status(401).json({ error: 'Unauthorized local session token' });
       return;
     }

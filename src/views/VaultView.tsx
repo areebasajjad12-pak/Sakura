@@ -138,7 +138,7 @@ export const VaultView: React.FC<Props> = ({ onToast, onChanged }) => {
             <span className="text-xs font-semibold text-white flex items-center gap-1.5">
               <FileText className="w-3.5 h-3.5 accent-text" /> Markdown Vault
             </span>
-            <span className="text-[10px] font-mono text-slate-500">
+            <span className="text-xs font-mono text-slate-400">
               {indexer.toUpperCase()} {elapsedMs}ms
             </span>
           </div>
@@ -152,8 +152,8 @@ export const VaultView: React.FC<Props> = ({ onToast, onChanged }) => {
             <button
               onClick={() => void syncToBrain()}
               disabled={syncing}
-              title="Index all vault notes into local brain memory"
-              className="h-8 px-2.5 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] text-slate-200 flex items-center gap-1 text-[11px] cursor-pointer"
+              title="Index all vault notes into local brain memory" aria-label="Index all vault notes into local brain memory"
+              className="h-8 px-2.5 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] text-slate-200 flex items-center gap-1 text-xs cursor-pointer"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${syncing ? 'animate-spin' : ''}`} />
               Sync
@@ -175,7 +175,7 @@ export const VaultView: React.FC<Props> = ({ onToast, onChanged }) => {
                 }`}
               >
                 <div className="text-xs font-medium truncate">{n.title}</div>
-                <div className="text-[10px] font-mono text-slate-500 truncate mt-0.5">{n.path}</div>
+                <div className="text-xs font-mono text-slate-400 truncate mt-0.5">{n.path}</div>
               </button>
             );
           })}
@@ -184,14 +184,14 @@ export const VaultView: React.FC<Props> = ({ onToast, onChanged }) => {
         <div className="p-2.5 border-t border-white/[0.06] space-y-1.5">
           <button
             onClick={() => void linkExternalVault()}
-            className="w-full h-8 px-2.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.09] border border-white/[0.06] text-[11px] text-slate-300 flex items-center justify-center gap-1.5 cursor-pointer"
+            className="w-full h-8 px-2.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.09] border border-white/[0.06] text-xs text-slate-300 flex items-center justify-center gap-1.5 cursor-pointer"
           >
             <FolderOpen className="w-3.5 h-3.5" /> Link Obsidian Vault
           </button>
           {vaultDir && (
             <button
               onClick={() => window.sakura?.openPath(vaultDir)}
-              className="w-full text-[10px] font-mono text-slate-500 hover:text-slate-300 truncate text-center cursor-pointer"
+              className="w-full text-xs font-mono text-slate-400 hover:text-slate-300 truncate text-center cursor-pointer"
               title={vaultDir}
             >
               {vaultDir}
@@ -210,11 +210,11 @@ export const VaultView: React.FC<Props> = ({ onToast, onChanged }) => {
                 {dirty && <span className="w-2 h-2 rounded-full bg-amber-400 shrink-0" title="Unsaved changes" />}
               </div>
               <div className="flex items-center gap-2 shrink-0">
-                <div className="flex p-0.5 rounded-lg bg-white/[0.05] border border-white/[0.06] text-[11px]">
+                <div className="flex p-0.5 rounded-lg bg-white/[0.05] border border-white/[0.06] text-xs">
                   <button
                     onClick={() => setViewMode('edit')}
                     className={`px-2 py-1 rounded-md cursor-pointer ${viewMode === 'edit' ? 'bg-white/10 text-white' : 'text-slate-400'}`}
-                    title="Edit"
+                    title="Edit" aria-label="Edit"
                   >
                     <Edit3 className="w-3.5 h-3.5" />
                   </button>
@@ -227,7 +227,7 @@ export const VaultView: React.FC<Props> = ({ onToast, onChanged }) => {
                   <button
                     onClick={() => setViewMode('preview')}
                     className={`px-2 py-1 rounded-md cursor-pointer ${viewMode === 'preview' ? 'bg-white/10 text-white' : 'text-slate-400'}`}
-                    title="Preview"
+                    title="Preview" aria-label="Preview"
                   >
                     <Eye className="w-3.5 h-3.5" />
                   </button>
@@ -241,7 +241,7 @@ export const VaultView: React.FC<Props> = ({ onToast, onChanged }) => {
                 <button
                   onClick={() => void removeCurrent()}
                   className="h-8 w-8 rounded-lg bg-white/[0.05] hover:bg-rose-500/20 text-slate-400 hover:text-rose-300 flex items-center justify-center cursor-pointer"
-                  title="Delete note"
+                  title="Delete note" aria-label="Delete note"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>
@@ -274,7 +274,7 @@ export const VaultView: React.FC<Props> = ({ onToast, onChanged }) => {
             </div>
 
             {(wikiLinks.length > 0 || tags.length > 0) && (
-              <div className="px-4 py-2 border-t border-white/[0.06] flex flex-wrap items-center gap-2 text-[11px] bg-black/20">
+              <div className="px-4 py-2 border-t border-white/[0.06] flex flex-wrap items-center gap-2 text-xs bg-black/20">
                 {wikiLinks.map((lnk) => (
                   <span key={lnk} className="flex items-center gap-1 px-2 py-0.5 rounded-full bg-pink-500/12 border border-pink-400/25 text-pink-200">
                     <Link2 className="w-3 h-3" /> {lnk}
@@ -287,7 +287,7 @@ export const VaultView: React.FC<Props> = ({ onToast, onChanged }) => {
             )}
           </>
         ) : (
-          <div className="flex-1 flex flex-col items-center justify-center text-slate-500 text-sm gap-3">
+          <div className="flex-1 flex flex-col items-center justify-center text-slate-400 text-sm gap-3">
             <FileText className="w-8 h-8 opacity-40" />
             <p>Select a note or create a new Markdown file.</p>
           </div>

@@ -184,7 +184,7 @@ const ChartSvg: React.FC<{ data: SlideChartData; theme: SlideThemeSpec }> = ({ d
       </svg>
 
       {series.length > 0 && (
-        <div className="flex flex-wrap justify-center gap-4 text-[11px]" style={{ color: theme.muted }}>
+        <div className="flex flex-wrap justify-center gap-4 text-xs" style={{ color: theme.muted }}>
           {series.map((s, si) => (
             <span key={si} className="flex items-center gap-1.5">
               <span
@@ -241,7 +241,7 @@ export const SlideCanvas: React.FC<Props> = ({
       {/* Top metadata bar */}
       <div className="flex items-center justify-between mb-3 relative z-10">
         <span
-          className="text-[10.5px] font-mono uppercase tracking-[0.16em] px-2 py-0.5 rounded-full"
+          className="text-xs font-mono uppercase tracking-[0.16em] px-2 py-0.5 rounded-full"
           style={{
             background: theme.accentSoft,
             border: `1px solid ${theme.accentBorder}`,
@@ -250,7 +250,7 @@ export const SlideCanvas: React.FC<Props> = ({
         >
           {layout}
         </span>
-        <span className="text-[11px] font-mono" style={{ color: theme.muted }}>
+        <span className="text-xs font-mono" style={{ color: theme.muted }}>
           {index + 1} / {total}
         </span>
       </div>
@@ -310,7 +310,7 @@ export const SlideCanvas: React.FC<Props> = ({
             className="rounded-2xl p-4 space-y-2"
             style={{ background: theme.cardBg, border: `1px solid ${theme.border}` }}
           >
-            <div className="text-[10.5px] font-mono uppercase tracking-wider" style={{ color: theme.muted }}>
+            <div className="text-xs font-mono uppercase tracking-wider" style={{ color: theme.muted }}>
               Column A
             </div>
             <ul className={`space-y-2 ${fullscreen ? 'text-base' : 'text-xs'}`}>
@@ -327,7 +327,7 @@ export const SlideCanvas: React.FC<Props> = ({
             style={{ background: theme.accentSoft, border: `1px solid ${theme.accentBorder}` }}
           >
             <div
-              className="text-[10.5px] font-mono uppercase tracking-wider"
+              className="text-xs font-mono uppercase tracking-wider"
               style={{ color: theme.isLight ? theme.heading : theme.accent }}
             >
               Column B
@@ -360,7 +360,7 @@ export const SlideCanvas: React.FC<Props> = ({
                 >
                   {st.value}
                 </div>
-                <div className="text-[11px] mt-1.5" style={{ color: theme.muted }}>
+                <div className="text-xs mt-1.5" style={{ color: theme.muted }}>
                   {st.label}
                 </div>
               </div>
@@ -390,7 +390,7 @@ export const SlideCanvas: React.FC<Props> = ({
             >
               <div className="flex items-center gap-2 mb-2">
                 <span
-                  className="w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-mono font-semibold shrink-0"
+                  className="w-6 h-6 rounded-full flex items-center justify-center text-xs font-mono font-semibold shrink-0"
                   style={{
                     background: theme.accent,
                     color: theme.isLight ? '#ffffff' : '#090b13',
@@ -404,7 +404,7 @@ export const SlideCanvas: React.FC<Props> = ({
                 {step.title}
               </div>
               {step.detail && (
-                <p className="text-[11px] mt-1 leading-snug" style={{ color: theme.muted }}>
+                <p className="text-xs mt-1 leading-snug" style={{ color: theme.muted }}>
                   {step.detail}
                 </p>
               )}

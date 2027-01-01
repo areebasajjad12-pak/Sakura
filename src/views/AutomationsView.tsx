@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   Activity,
+  AlertTriangle,
   Bell,
   Check,
   Clock,
@@ -86,6 +87,23 @@ export const AutomationsView: React.FC<Props> = ({ onToast }) => {
     void load();
   };
 
+  const enabledCount = automations.filter((a) => a.enabled === 1).length;
+  const unattendedScripts = automations.filter(
+    (a) => a.enabled === 1 && a.trigger_type === 'interval' && a.action_type === 'launch_command'
+  );
+
+  const disableAll = async () => {
+    try {
+      await Promise.all(
+        automations.filter((a) => a.enabled === 1).map((a) => api.toggleAutomation(a.id, false))
+      );
+      onToast('All automations disabled', 'success');
+      void load();
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : 'Failed to disable automations', 'error');
+    }
+  };
+
   const deleteAuto = async (id: string) => {
     await api.deleteAutomation(id);
     onToast('Automation deleted', 'info');
@@ -156,16 +174,16 @@ export const AutomationsView: React.FC<Props> = ({ onToast }) => {
       {snapshot && (
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
           <div className="glass-panel rounded-2xl p-3.5">
-            <div className="text-[11px] text-slate-400 flex items-center gap-1.5">
+            <div className="text-xs text-slate-400 flex items-center gap-1.5">
               <Cpu className="w-3.5 h-3.5 text-sky-400" /> Host & Arch
             </div>
             <div className="text-sm font-semibold text-white mt-1 truncate">{snapshot.hostname}</div>
-            <div className="text-[10.5px] font-mono text-slate-500 mt-0.5">
+            <div className="text-xs font-mono text-slate-400 mt-0.5">
               {snapshot.platform}/{snapshot.arch} · {snapshot.cpuCores} cores
             </div>
           </div>
           <div className="glass-panel rounded-2xl p-3.5">
-            <div className="text-[11px] text-slate-400 flex items-center gap-1.5">
+            <div className="text-xs text-slate-400 flex items-center gap-1.5">
               <Activity className="w-3.5 h-3.5 accent-text" /> Memory Usage
             </div>
             <div className="text-sm font-semibold text-white mt-1">
@@ -176,20 +194,20 @@ export const AutomationsView: React.FC<Props> = ({ onToast }) => {
             </div>
           </div>
           <div className="glass-panel rounded-2xl p-3.5">
-            <div className="text-[11px] text-slate-400 flex items-center gap-1.5">
+            <div className="text-xs text-slate-400 flex items-center gap-1.5">
               <Clock className="w-3.5 h-3.5 text-emerald-400" /> OS Uptime
             </div>
             <div className="text-sm font-semibold text-white mt-1">{snapshot.uptimeHours} hours</div>
-            <div className="text-[10.5px] font-mono text-slate-500 mt-0.5">Node {snapshot.nodeVersion}</div>
+            <div className="text-xs font-mono text-slate-400 mt-0.5">Node {snapshot.nodeVersion}</div>
           </div>
           <div className="glass-panel rounded-2xl p-3.5">
-            <div className="text-[11px] text-slate-400 flex items-center gap-1.5">
+            <div className="text-xs text-slate-400 flex items-center gap-1.5">
               <Bell className="w-3.5 h-3.5 text-amber-400" /> Active Reminders
             </div>
             <div className="text-sm font-semibold text-white mt-1">
               {reminders.filter((r) => r.done === 0).length} scheduled
             </div>
-            <div className="text-[10.5px] font-mono text-slate-500 mt-0.5">Native OS alerts</div>
+            <div className="text-xs font-mono text-slate-400 mt-0.5">Native OS alerts</div>
           </div>
         </div>
       )}
@@ -198,9 +216,40 @@ export const AutomationsView: React.FC<Props> = ({ onToast }) => {
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-5">
         {/* Automation Rules */}
         <div className="xl:col-span-2 space-y-3">
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-            Automation Rules ({automations.length})
-          </h3>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+              Automation Rules ({automations.length})
+            </h3>
+            {enabledCount > 0 && (
+              <button
+                onClick={() => void disableAll()}
+                className="h-8 px-3 rounded-xl bg-rose-500/15 border border-rose-400/35 text-rose-200 text-xs font-medium hover:bg-rose-500/25 cursor-pointer"
+              >
+                Disable all ({enabledCount} on)
+              </button>
+            )}
+          </div>
+          <div
+            role="alert"
+            className="rounded-2xl border border-amber-400/35 bg-amber-500/10 p-3.5 flex gap-2.5"
+          >
+            <AlertTriangle className="w-4 h-4 text-amber-300 shrink-0 mt-0.5" />
+            <p className="text-xs text-amber-100 leading-relaxed">
+              <strong>Interval rules run unattended.</strong> A rule on a timer — including
+              “Run Local Script” rules — executes on schedule{' '}
+              <strong>without asking for confirmation first</strong>. The confirmation gate only
+              covers scripts Sakura/Gemini asks to run in chat. Only enable interval script
+              rules you fully trust, and use “Disable all” as a kill switch.
+              {unattendedScripts.length > 0 && (
+                <>
+                  {' '}
+                  Currently enabled unattended script rule
+                  {unattendedScripts.length === 1 ? '' : 's'}:{' '}
+                  {unattendedScripts.map((a) => `“${a.name}”`).join(', ')}.
+                </>
+              )}
+            </p>
+          </div>
           <div className="space-y-2.5">
             {automations.map((a) => (
               <div
@@ -210,17 +259,17 @@ export const AutomationsView: React.FC<Props> = ({ onToast }) => {
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-sm font-medium text-white">{a.name}</span>
-                    <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-white/[0.06] text-slate-300 uppercase">
+                    <span className="text-xs font-mono px-1.5 py-0.5 rounded bg-white/[0.06] text-slate-300 uppercase">
                       {a.trigger_type === 'interval' ? `every ${a.trigger_value}m` : a.trigger_type}
                     </span>
-                    <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-pink-500/12 text-pink-300">
+                    <span className="text-xs font-mono px-1.5 py-0.5 rounded bg-pink-500/12 text-pink-300">
                       {a.action_type}
                     </span>
                   </div>
                   {a.description && (
                     <p className="text-xs text-slate-400 mt-1">{a.description}</p>
                   )}
-                  <div className="text-[10.5px] font-mono text-slate-500 mt-1.5">
+                  <div className="text-xs font-mono text-slate-400 mt-1.5">
                     {a.run_count} run(s)
                     {a.last_run_at ? ` · last ${new Date(a.last_run_at).toLocaleTimeString()}` : ''}
                   </div>
@@ -228,10 +277,10 @@ export const AutomationsView: React.FC<Props> = ({ onToast }) => {
                 <div className="flex items-center gap-2 shrink-0">
                   <button
                     onClick={() => void toggleAuto(a)}
-                    className={`h-7 px-2.5 rounded-full text-[11px] font-medium border transition cursor-pointer ${
+                    className={`h-7 px-2.5 rounded-full text-xs font-medium border transition cursor-pointer ${
                       a.enabled === 1
                         ? 'bg-emerald-500/15 border-emerald-400/35 text-emerald-300'
-                        : 'bg-white/[0.04] border-white/[0.08] text-slate-500'
+                        : 'bg-white/[0.04] border-white/[0.08] text-slate-400'
                     }`}
                   >
                     {a.enabled === 1 ? 'On' : 'Off'}
@@ -243,8 +292,8 @@ export const AutomationsView: React.FC<Props> = ({ onToast }) => {
                     <Play className="w-3 h-3" /> Run
                   </button>
                   <button
-                    onClick={() => void deleteAuto(a.id)}
-                    className="h-8 w-8 rounded-xl text-slate-500 hover:text-rose-400 hover:bg-white/[0.05] flex items-center justify-center cursor-pointer"
+                    onClick={() => void deleteAuto(a.id)} aria-label={`Delete automation ${a.name}`}
+                    className="h-8 w-8 rounded-xl text-slate-400 hover:text-rose-400 hover:bg-white/[0.05] flex items-center justify-center cursor-pointer"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
@@ -263,9 +312,9 @@ export const AutomationsView: React.FC<Props> = ({ onToast }) => {
                 <div key={t.name} className="rounded-xl bg-white/[0.03] border border-white/[0.06] p-3">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-medium text-white">{t.label}</span>
-                    <span className="text-[10px] font-mono text-sky-300">{t.category}</span>
+                    <span className="text-xs font-mono text-sky-300">{t.category}</span>
                   </div>
-                  <p className="text-[11px] text-slate-400 mt-1">{t.description}</p>
+                  <p className="text-xs text-slate-400 mt-1">{t.description}</p>
                 </div>
               ))}
             </div>
@@ -283,7 +332,7 @@ export const AutomationsView: React.FC<Props> = ({ onToast }) => {
                 value={remTitle}
                 onChange={(e) => setRemTitle(e.target.value)}
                 placeholder="Remind me to…"
-                className="w-full h-9 px-3 rounded-xl bg-white/[0.04] border border-white/[0.08] text-xs text-white placeholder-slate-500 outline-none"
+                className="w-full h-9 px-3 rounded-xl bg-white/[0.04] border border-white/[0.08] text-xs text-white placeholder-slate-400 outline-none"
               />
               <div className="flex items-center gap-1.5">
                 {[5, 15, 30, 60].map((m) => (
@@ -291,7 +340,7 @@ export const AutomationsView: React.FC<Props> = ({ onToast }) => {
                     key={m}
                     type="button"
                     onClick={() => setRemMins(m)}
-                    className={`flex-1 h-7 rounded-lg text-[11px] font-mono border cursor-pointer ${
+                    className={`flex-1 h-7 rounded-lg text-xs font-mono border cursor-pointer ${
                       remMins === m
                         ? 'bg-pink-500/20 border-pink-400/40 text-pink-200'
                         : 'bg-white/[0.04] border-white/[0.06] text-slate-400'
@@ -302,7 +351,7 @@ export const AutomationsView: React.FC<Props> = ({ onToast }) => {
                 ))}
                 <button
                   type="submit"
-                  className="h-7 px-3 rounded-lg accent-bg text-white text-[11px] font-medium cursor-pointer"
+                  className="h-7 px-3 rounded-lg accent-bg text-white text-xs font-medium cursor-pointer"
                 >
                   Set
                 </button>
@@ -325,17 +374,17 @@ export const AutomationsView: React.FC<Props> = ({ onToast }) => {
                     >
                       {r.done === 1 && <Check className="w-3 h-3" />}
                     </span>
-                    <span className={`truncate ${r.done === 1 ? 'line-through text-slate-500' : 'text-slate-200'}`}>
+                    <span className={`truncate ${r.done === 1 ? 'line-through text-slate-400' : 'text-slate-200'}`}>
                       {r.title}
                     </span>
                   </button>
                   <div className="flex items-center gap-1.5 shrink-0">
-                    <span className="text-[10px] font-mono text-slate-500">
+                    <span className="text-xs font-mono text-slate-400">
                       {new Date(r.due_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                     </span>
                     <button
-                      onClick={() => void api.deleteReminder(r.id).then(load)}
-                      className="text-slate-500 hover:text-rose-400 cursor-pointer"
+                      onClick={() => void api.deleteReminder(r.id).then(load)} aria-label={`Delete reminder ${r.title}`}
+                      className="text-slate-400 hover:text-rose-400 cursor-pointer"
                     >
                       <X className="w-3 h-3" />
                     </button>
@@ -343,7 +392,7 @@ export const AutomationsView: React.FC<Props> = ({ onToast }) => {
                 </div>
               ))}
               {reminders.length === 0 && (
-                <p className="text-xs text-slate-500 text-center py-4">No reminders scheduled.</p>
+                <p className="text-xs text-slate-400 text-center py-4">No reminders scheduled.</p>
               )}
             </div>
           </div>
@@ -354,12 +403,12 @@ export const AutomationsView: React.FC<Props> = ({ onToast }) => {
             </h3>
             <div className="space-y-1.5 max-h-64 overflow-y-auto">
               {runs.map((r) => (
-                <div key={r.id} className="p-2.5 rounded-xl bg-black/25 border border-white/[0.05] text-[11px]">
-                  <div className="flex items-center justify-between font-mono text-[10px] mb-1">
+                <div key={r.id} className="p-2.5 rounded-xl bg-black/25 border border-white/[0.05] text-xs">
+                  <div className="flex items-center justify-between font-mono text-xs mb-1">
                     <span className={r.status === 'ok' ? 'text-emerald-400' : 'text-rose-400'}>
                       {r.status.toUpperCase()} · {r.duration_ms}ms
                     </span>
-                    <span className="text-slate-500">
+                    <span className="text-slate-400">
                       {new Date(r.ran_at).toLocaleTimeString()}
                     </span>
                   </div>
@@ -367,7 +416,7 @@ export const AutomationsView: React.FC<Props> = ({ onToast }) => {
                 </div>
               ))}
               {runs.length === 0 && (
-                <p className="text-xs text-slate-500 text-center py-4">No runs recorded yet.</p>
+                <p className="text-xs text-slate-400 text-center py-4">No runs recorded yet.</p>
               )}
             </div>
           </div>
@@ -387,7 +436,7 @@ export const AutomationsView: React.FC<Props> = ({ onToast }) => {
           >
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-semibold text-white">Create Automation Rule</h3>
-              <button type="button" onClick={() => setShowCreate(false)} className="text-slate-400 hover:text-white cursor-pointer">
+              <button type="button" aria-label="Close create automation" onClick={() => setShowCreate(false)} className="text-slate-400 hover:text-white cursor-pointer">
                 <X className="w-4 h-4" />
               </button>
             </div>
@@ -406,7 +455,7 @@ export const AutomationsView: React.FC<Props> = ({ onToast }) => {
             />
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="text-[11px] text-slate-400 block mb-1">Trigger</label>
+                <label className="text-xs text-slate-400 block mb-1">Trigger</label>
                 <select
                   value={triggerType}
                   onChange={(e) => setTriggerType(e.target.value as AutomationItem['trigger_type'])}
@@ -417,7 +466,7 @@ export const AutomationsView: React.FC<Props> = ({ onToast }) => {
                 </select>
               </div>
               <div>
-                <label className="text-[11px] text-slate-400 block mb-1">Action</label>
+                <label className="text-xs text-slate-400 block mb-1">Action</label>
                 <select
                   value={actionType}
                   onChange={(e) => setActionType(e.target.value as AutomationItem['action_type'])}
@@ -453,7 +502,7 @@ export const AutomationsView: React.FC<Props> = ({ onToast }) => {
                       const picked = await window.sakura?.pickFolder();
                       if (picked) setPayloadText(picked);
                     }}
-                    className="h-7 px-2.5 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] text-[11px] text-slate-200 flex items-center gap-1.5 cursor-pointer"
+                    className="h-7 px-2.5 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] text-xs text-slate-200 flex items-center gap-1.5 cursor-pointer"
                   >
                     <FolderOpen className="w-3 h-3" /> Browse Folder…
                   </button>
@@ -476,8 +525,10 @@ export const AutomationsView: React.FC<Props> = ({ onToast }) => {
                   className="w-full rounded-xl bg-white/[0.04] border border-white/[0.08] p-2.5 text-xs text-white outline-none font-mono"
                 />
                 {actionType === 'launch_command' && (
-                  <p className="text-[10.5px] text-amber-300/85">
-                    Safety gate: Gemini will always ask for your one-click confirmation before running this script.
+                  <p className="text-xs text-amber-300/85">
+                    Safety gate: Sakura/Gemini asks for one-click confirmation before running this
+                    script from chat — but an interval trigger runs it unattended on schedule,
+                    with no confirmation.
                   </p>
                 )}
               </div>

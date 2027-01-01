@@ -4,7 +4,7 @@
   "description": "Sakura — Personal Ambient AI Operating System for Desktop",
   "main": "dist-electron/electron/main.js",
   "private": true,
-  "author": "Sakura",
+  "author": "Areeba Sajjad",
   "license": "MIT",
   "scripts": {
     "dev": "node scripts/dev.mjs",
@@ -17,6 +17,7 @@
     "build:icons": "node scripts/generate-icons.mjs",
     "build": "npm run build:icons && npm run build:renderer && npm run build:electron && npm run build:go",
     "start": "electron .",
+    "test": "npm run build:electron && node --test tests/security.test.cjs",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.electron.json --noEmit",
     "dist:win": "npm run build && electron-builder --win --x64",
     "dist:linux": "npm run build && node scripts/build-go.mjs --linux && electron-builder --linux --x64",

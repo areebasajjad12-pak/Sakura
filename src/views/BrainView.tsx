@@ -154,11 +154,11 @@ export const BrainView: React.FC<Props> = ({ onToast, onChanged }) => {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Hybrid semantic + keyword search across your brain…"
-            className="w-full h-9 pl-9 pr-3 rounded-xl bg-white/[0.04] border border-white/[0.07] text-sm text-white placeholder-slate-500 outline-none focus:border-pink-400/40"
+            className="w-full h-9 pl-9 pr-3 rounded-xl bg-white/[0.04] border border-white/[0.07] text-sm text-white placeholder-slate-400 outline-none focus:border-pink-400/40"
           />
         </div>
         {engineInfo && (
-          <span className="text-[11px] font-mono px-2.5 py-1 rounded-lg bg-sky-500/10 border border-sky-400/20 text-sky-300 self-center">
+          <span className="text-xs font-mono px-2.5 py-1 rounded-lg bg-sky-500/10 border border-sky-400/20 text-sky-300 self-center">
             {engineInfo.engine.toUpperCase()} · {engineInfo.elapsedMs}ms
           </span>
         )}
@@ -191,14 +191,14 @@ export const BrainView: React.FC<Props> = ({ onToast, onChanged }) => {
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="px-2 py-0.5 rounded-full bg-white/[0.07] text-[10px] font-mono uppercase tracking-wide text-slate-200">
+                  <span className="px-2 py-0.5 rounded-full bg-white/[0.07] text-xs font-mono uppercase tracking-wide text-slate-200">
                     {m.category}
                   </span>
-                  <span className="px-1.5 py-0.5 rounded bg-pink-500/10 text-[10px] font-mono text-pink-300">
+                  <span className="px-1.5 py-0.5 rounded bg-pink-500/10 text-xs font-mono text-pink-300">
                     {m.embeddingKind === 'gemini' ? 'gemini-vec' : 'local-vec'}
                   </span>
                   {query.trim() && (
-                    <span className="px-1.5 py-0.5 rounded bg-sky-500/15 text-[10px] font-mono text-sky-300">
+                    <span className="px-1.5 py-0.5 rounded bg-sky-500/15 text-xs font-mono text-sky-300">
                       {Math.round(m.score * 100)}% match
                     </span>
                   )}
@@ -207,16 +207,16 @@ export const BrainView: React.FC<Props> = ({ onToast, onChanged }) => {
                   <button
                     onClick={() => void togglePin(m)}
                     className={`p-1 rounded-lg transition cursor-pointer ${
-                      m.pinned ? 'text-pink-300 bg-pink-500/15' : 'text-slate-500 hover:text-white hover:bg-white/[0.06]'
+                      m.pinned ? 'text-pink-300 bg-pink-500/15' : 'text-slate-400 hover:text-white hover:bg-white/[0.06]'
                     }`}
-                    title="Pin memory"
+                    title="Pin memory" aria-label="Pin memory"
                   >
                     <Pin className="w-3.5 h-3.5" />
                   </button>
                   <button
                     onClick={() => void remove(m.id)}
-                    className="p-1 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-white/[0.06] transition cursor-pointer"
-                    title="Delete memory"
+                    className="p-1 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-white/[0.06] transition cursor-pointer"
+                    title="Delete memory" aria-label="Delete memory"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
@@ -228,7 +228,7 @@ export const BrainView: React.FC<Props> = ({ onToast, onChanged }) => {
               </p>
 
               {query.trim() && (
-                <div className="grid grid-cols-3 gap-2 pt-1 text-[10px] font-mono text-slate-400">
+                <div className="grid grid-cols-3 gap-2 pt-1 text-xs font-mono text-slate-400">
                   <div>
                     Lexical
                     <div className="mt-1 h-1 rounded-full bg-white/[0.06] overflow-hidden">
@@ -250,7 +250,7 @@ export const BrainView: React.FC<Props> = ({ onToast, onChanged }) => {
                 </div>
               )}
 
-              <div className="mt-auto pt-2 border-t border-white/[0.05] flex items-center justify-between gap-2 text-[10.5px] text-slate-500">
+              <div className="mt-auto pt-2 border-t border-white/[0.05] flex items-center justify-between gap-2 text-xs text-slate-400">
                 <div className="flex flex-wrap gap-1">
                   {m.tags.slice(0, 4).map((t) => (
                     <span key={t} className="text-slate-400">#{t}</span>
@@ -264,7 +264,7 @@ export const BrainView: React.FC<Props> = ({ onToast, onChanged }) => {
           ))}
 
           {memories.length === 0 && (
-            <div className="col-span-full py-16 text-center text-sm text-slate-500">
+            <div className="col-span-full py-16 text-center text-sm text-slate-400">
               No memories matched. Teach Sakura something in Chat or click <strong>Remember Fact</strong>.
             </div>
           )}
@@ -286,7 +286,7 @@ export const BrainView: React.FC<Props> = ({ onToast, onChanged }) => {
               <h3 className="text-sm font-semibold text-white flex items-center gap-2">
                 <Sparkles className="w-4 h-4 accent-text" /> Add Memory to Brain
               </h3>
-              <button type="button" onClick={() => setShowAdd(false)} className="text-slate-400 hover:text-white cursor-pointer">
+              <button type="button" aria-label="Close add memory" onClick={() => setShowAdd(false)} className="text-slate-400 hover:text-white cursor-pointer">
                 <X className="w-4 h-4" />
               </button>
             </div>
@@ -297,12 +297,12 @@ export const BrainView: React.FC<Props> = ({ onToast, onChanged }) => {
               value={newContent}
               onChange={(e) => setNewContent(e.target.value)}
               placeholder="e.g., My primary dev machine runs Windows 11 with Go and Node.js installed."
-              className="w-full rounded-xl bg-white/[0.04] border border-white/[0.08] p-3 text-sm text-white placeholder-slate-500 outline-none focus:border-pink-400/40"
+              className="w-full rounded-xl bg-white/[0.04] border border-white/[0.08] p-3 text-sm text-white placeholder-slate-400 outline-none focus:border-pink-400/40"
             />
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="text-[11px] text-slate-400 block mb-1">Category</label>
+                <label className="text-xs text-slate-400 block mb-1">Category</label>
                 <select
                   value={newCategory}
                   onChange={(e) => setNewCategory(e.target.value as MemoryItem['category'])}
@@ -315,7 +315,7 @@ export const BrainView: React.FC<Props> = ({ onToast, onChanged }) => {
                 </select>
               </div>
               <div>
-                <label className="text-[11px] text-slate-400 block mb-1">
+                <label className="text-xs text-slate-400 block mb-1">
                   Importance ({Math.round(newImportance * 100)}%)
                 </label>
                 <input
@@ -334,7 +334,7 @@ export const BrainView: React.FC<Props> = ({ onToast, onChanged }) => {
               value={newTags}
               onChange={(e) => setNewTags(e.target.value)}
               placeholder="Tags (comma-separated): dev, windows, workflow"
-              className="w-full h-9 px-3 rounded-xl bg-white/[0.04] border border-white/[0.08] text-xs text-white placeholder-slate-500 outline-none"
+              className="w-full h-9 px-3 rounded-xl bg-white/[0.04] border border-white/[0.08] text-xs text-white placeholder-slate-400 outline-none"
             />
 
             <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
