@@ -83,9 +83,9 @@ export const CommandPalette: React.FC<Props> = ({
               }
             }}
             placeholder="Jump to a view, tool, or ask Sakura…"
-            className="flex-1 bg-transparent text-sm text-white placeholder-slate-500 outline-none"
+            className="flex-1 bg-transparent text-sm text-white placeholder-slate-400 outline-none"
           />
-          <kbd className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-white/[0.07] text-slate-400">
+          <kbd className="font-mono text-xs px-1.5 py-0.5 rounded bg-white/[0.07] text-slate-400">
             ESC
           </kbd>
         </div>
@@ -105,7 +105,7 @@ export const CommandPalette: React.FC<Props> = ({
                   <Icon className="w-4 h-4 text-slate-400 group-hover:text-pink-300 transition" />
                   <span className="text-sm text-slate-200">{a.label}</span>
                 </span>
-                <span className="text-[11px] font-mono text-slate-500">{a.hint}</span>
+                <span className="text-xs font-mono text-slate-400">{a.hint}</span>
               </button>
             );
           })}

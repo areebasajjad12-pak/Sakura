@@ -165,7 +165,7 @@ export const SettingsView: React.FC<Props> = ({
             <Sparkles className="w-4 h-4 accent-text" /> Gemini Intelligence & API Key
           </h3>
           <span
-            className={`text-[11px] font-mono px-2 py-0.5 rounded-full ${
+            className={`text-xs font-mono px-2 py-0.5 rounded-full ${
               hasGeminiKey
                 ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-400/30'
                 : 'bg-amber-500/15 text-amber-300 border border-amber-400/30'
@@ -181,7 +181,7 @@ export const SettingsView: React.FC<Props> = ({
             value={apiKeyInput}
             onChange={(e) => setApiKeyInput(e.target.value)}
             placeholder={hasGeminiKey ? 'Paste a new Gemini API key to replace…' : 'Paste your Gemini API key (AIza…)'}
-            className="flex-1 min-w-[240px] h-9 px-3 rounded-xl bg-white/[0.04] border border-white/[0.08] text-xs text-white placeholder-slate-500 outline-none"
+            className="flex-1 min-w-[240px] h-9 px-3 rounded-xl bg-white/[0.04] border border-white/[0.08] text-xs text-white placeholder-slate-400 outline-none"
           />
           <button
             onClick={() => void saveGeminiKey()}
@@ -214,7 +214,7 @@ export const SettingsView: React.FC<Props> = ({
             {testResult.ok ? <CheckCircle2 className="w-4 h-4 shrink-0" /> : <AlertCircle className="w-4 h-4 shrink-0" />}
             <span>{testResult.message}</span>
             {testResult.latencyMs > 0 && (
-              <span className="ml-auto font-mono text-[10px]">{testResult.latencyMs}ms</span>
+              <span className="ml-auto font-mono text-xs">{testResult.latencyMs}ms</span>
             )}
           </div>
         )}
@@ -227,12 +227,12 @@ export const SettingsView: React.FC<Props> = ({
             { key: 'embeddingModel', label: 'Embedding Model' },
           ].map((f) => (
             <div key={f.key}>
-              <label className="text-[11px] text-slate-400 block mb-1">{f.label}</label>
+              <label className="text-xs text-slate-400 block mb-1">{f.label}</label>
               <input
                 list="gemini-models-list"
                 value={String(localDraft[f.key as keyof SakuraSettings] ?? '')}
                 onChange={(e) => setLocalDraft({ ...localDraft, [f.key]: e.target.value })}
-                className="w-full h-8 px-2.5 rounded-lg bg-white/[0.04] border border-white/[0.08] font-mono text-[11px] text-white outline-none"
+                className="w-full h-8 px-2.5 rounded-lg bg-white/[0.04] border border-white/[0.08] font-mono text-xs text-white outline-none"
               />
             </div>
           ))}
@@ -245,14 +245,14 @@ export const SettingsView: React.FC<Props> = ({
 
         <div>
           <div className="flex items-center justify-between gap-2 mb-1">
-            <label className="text-[11px] text-slate-400">System Persona Prompt</label>
+            <label className="text-xs text-slate-400">System Persona Prompt</label>
             <button
               type="button"
               onClick={() => {
                 setLocalDraft({ ...localDraft, systemPrompt: DEFAULT_PERSONA_PROMPT });
                 void onUpdateSettings({ systemPrompt: DEFAULT_PERSONA_PROMPT });
               }}
-              className="text-[10.5px] px-2 py-0.5 rounded-md bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.08] text-slate-300 hover:text-white transition cursor-pointer"
+              className="text-xs px-2 py-0.5 rounded-md bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.08] text-slate-300 hover:text-white transition cursor-pointer"
             >
               Reset to Default Persona
             </button>
@@ -267,7 +267,7 @@ export const SettingsView: React.FC<Props> = ({
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-center">
           <div>
-            <label className="text-[11px] text-slate-400 block mb-1">
+            <label className="text-xs text-slate-400 block mb-1">
               Temperature ({localDraft.temperature})
             </label>
             <input
@@ -303,7 +303,7 @@ export const SettingsView: React.FC<Props> = ({
         {/* Voice & Theme */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2 border-t border-white/[0.06]">
           <div>
-            <label className="text-[11px] text-slate-400 block mb-1">Ambient Accent Theme</label>
+            <label className="text-xs text-slate-400 block mb-1">Ambient Accent Theme</label>
             <select
               value={localDraft.accentTheme}
               onChange={(e) => setLocalDraft({ ...localDraft, accentTheme: e.target.value as SakuraSettings['accentTheme'] })}
@@ -315,7 +315,7 @@ export const SettingsView: React.FC<Props> = ({
             </select>
           </div>
           <div>
-            <label className="text-[11px] text-slate-400 block mb-1">TTS Voice Reply</label>
+            <label className="text-xs text-slate-400 block mb-1">TTS Voice Reply</label>
             <select
               value={localDraft.voiceName}
               onChange={(e) => setLocalDraft({ ...localDraft, voiceName: e.target.value })}
@@ -395,9 +395,9 @@ export const SettingsView: React.FC<Props> = ({
           <div className="rounded-xl bg-white/[0.03] border border-white/[0.06] p-3.5 text-xs space-y-1">
             <div className="flex items-center justify-between">
               <span className="font-medium text-white">Express Assistant Server</span>
-              <span className="text-emerald-300 font-mono text-[10px]">ONLINE</span>
+              <span className="text-emerald-300 font-mono text-xs">ONLINE</span>
             </div>
-            <div className="font-mono text-[11px] text-slate-400">
+            <div className="font-mono text-xs text-slate-400">
               uptime: {health?.uptimeSec ?? 0}s · DB: {((health?.stats?.dbSizeBytes ?? 0) / 1024).toFixed(1)} KB
             </div>
           </div>
@@ -405,20 +405,20 @@ export const SettingsView: React.FC<Props> = ({
             <div className="flex items-center justify-between">
               <span className="font-medium text-white">Optional Go API Engine</span>
               <span
-                className={`font-mono text-[10px] ${
-                  health?.goEngine?.online ? 'text-sky-300' : 'text-slate-500'
+                className={`font-mono text-xs ${
+                  health?.goEngine?.online ? 'text-sky-300' : 'text-slate-400'
                 }`}
               >
                 {health?.goEngine?.online ? 'ONLINE' : 'STANDBY (FALLBACK ACTIVE)'}
               </span>
             </div>
             <div className="flex items-center justify-between gap-2">
-              <span className="font-mono text-[10.5px] text-slate-400 truncate">
+              <span className="font-mono text-xs text-slate-400 truncate">
                 {goPing || (health?.goEngine?.online ? `${health.goEngine.goVersion} · ${health.goEngine.numCPU} CPUs` : 'Run npm run build:go to enable')}
               </span>
               <button
                 onClick={() => void pingGo()}
-                className="shrink-0 px-2 py-0.5 rounded bg-white/[0.07] hover:bg-white/[0.12] text-[10.5px] text-white cursor-pointer"
+                className="shrink-0 px-2 py-0.5 rounded bg-white/[0.07] hover:bg-white/[0.12] text-xs text-white cursor-pointer"
               >
                 Ping
               </button>
@@ -427,10 +427,10 @@ export const SettingsView: React.FC<Props> = ({
         </div>
 
         {/* Logs */}
-        <div className="rounded-xl bg-black/35 border border-white/[0.06] p-3 max-h-40 overflow-y-auto font-mono text-[10.5px] space-y-1">
+        <div className="rounded-xl bg-black/35 border border-white/[0.06] p-3 max-h-40 overflow-y-auto font-mono text-xs space-y-1">
           {logs.map((l, i) => (
             <div key={i} className="flex gap-2">
-              <span className="text-slate-500 shrink-0">{new Date(l.ts).toLocaleTimeString()}</span>
+              <span className="text-slate-400 shrink-0">{new Date(l.ts).toLocaleTimeString()}</span>
               <span
                 className={
                   l.level === 'error'
@@ -486,10 +486,10 @@ export const SettingsView: React.FC<Props> = ({
               <div className="flex items-center gap-2.5 min-w-0">
                 <KeyRound className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                 <span className="font-mono text-white">{t.key}</span>
-                <span className="text-slate-500 hidden sm:inline truncate">{t.label}</span>
+                <span className="text-slate-400 hidden sm:inline truncate">{t.label}</span>
               </div>
               <div className="flex items-center gap-3 shrink-0">
-                <span className="font-mono text-[11px] text-slate-400">{t.masked_preview}</span>
+                <span className="font-mono text-xs text-slate-400">{t.masked_preview}</span>
                 <button
                   onClick={() => {
                     void api.deleteToken(t.key).then((r) => {
@@ -498,7 +498,7 @@ export const SettingsView: React.FC<Props> = ({
                       void onRefreshHealth();
                     });
                   }}
-                  className="text-slate-500 hover:text-rose-400 cursor-pointer"
+                  className="text-slate-400 hover:text-rose-400 cursor-pointer"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>
@@ -514,10 +514,10 @@ export const SettingsView: React.FC<Props> = ({
           <h3 className="text-sm font-semibold text-white flex items-center gap-2">
             <Database className="w-4 h-4 accent-text" /> Local Data & Backup
           </h3>
-          <p className="text-[11px] font-mono text-slate-400 truncate">
+          <p className="text-xs font-mono text-slate-400 truncate">
             {health?.dataDir}
           </p>
-          <p className="text-[11px] text-slate-500">
+          <p className="text-xs text-slate-400">
             {health?.stats?.conversations ?? 0} chats · {health?.stats?.memories ?? 0} memories · {health?.stats?.automations ?? 0} rules · {health?.stats?.vaultTokens ?? 0} tokens
           </p>
         </div>

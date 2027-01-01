@@ -16,7 +16,9 @@ import { ChatView } from './views/ChatView';
 import { BrainView } from './views/BrainView';
 import { VaultView } from './views/VaultView';
 import { AutomationsView } from './views/AutomationsView';
-import { SlidesView } from './views/SlidesView';
+const SlidesView = React.lazy(() =>
+  import('./views/SlidesView').then((m) => ({ default: m.SlidesView }))
+);
 import { SettingsView } from './views/SettingsView';
 import { HudView } from './views/HudView';
 import { useUnifiedAssistantSessionController } from './hooks/useUnifiedAssistantSessionController';
@@ -62,17 +64,19 @@ function MainApp() {
                 <button
                   key={item.id}
                   onClick={() => s.setView(item.id)}
+                  aria-label={item.label}
+                  aria-current={active ? 'page' : undefined}
                   className={`relative w-full py-2.5 rounded-xl flex flex-col items-center gap-1 transition cursor-pointer ${
                     active
                       ? 'bg-white/[0.09] text-white'
-                      : 'text-slate-500 hover:text-slate-200 hover:bg-white/[0.04]'
+                      : 'text-slate-400 hover:text-slate-200 hover:bg-white/[0.04]'
                   }`}
                 >
                   {active && (
                     <span className="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-6 rounded-r-full accent-bg" />
                   )}
                   <Icon className={`w-[18px] h-[18px] ${active ? 'accent-text' : ''}`} />
-                  <span className="text-[10px] font-medium tracking-tight">{item.label}</span>
+                  <span className="text-xs font-medium tracking-tight">{item.label}</span>
                 </button>
               );
             })}
@@ -81,17 +85,19 @@ function MainApp() {
           <div className="flex flex-col items-center gap-1.5 w-full px-1.5">
             <button
               onClick={() => s.setView('settings')}
+              aria-label="System settings"
+              aria-current={s.view === 'settings' ? 'page' : undefined}
               className={`relative w-full py-2.5 rounded-xl flex flex-col items-center gap-1 transition cursor-pointer ${
                 s.view === 'settings'
                   ? 'bg-white/[0.09] text-white'
-                  : 'text-slate-500 hover:text-slate-200 hover:bg-white/[0.04]'
+                  : 'text-slate-400 hover:text-slate-200 hover:bg-white/[0.04]'
               }`}
             >
               {s.view === 'settings' && (
                 <span className="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-6 rounded-r-full accent-bg" />
               )}
               <Settings className={`w-[18px] h-[18px] ${s.view === 'settings' ? 'accent-text' : ''}`} />
-              <span className="text-[10px] font-medium">System</span>
+              <span className="text-xs font-medium">System</span>
             </button>
           </div>
         </nav>
@@ -149,7 +155,11 @@ function MainApp() {
           )}
 
           {s.view === 'slides' && (
-            <SlidesView onToast={s.pushToast} />
+            <React.Suspense
+              fallback={<div className="p-6 text-xs text-slate-400">Loading Slides Studio…</div>}
+            >
+              <SlidesView onToast={s.pushToast} />
+            </React.Suspense>
           )}
 
           {s.view === 'settings' && (

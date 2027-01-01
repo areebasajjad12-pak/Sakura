@@ -237,12 +237,12 @@ export const HudView: React.FC = () => {
               <button
                 onClick={() => setAttachment(null)}
                 className="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-rose-500 text-white flex items-center justify-center shadow cursor-pointer"
-                title="Remove screenshot"
+                title="Remove screenshot" aria-label="Remove screenshot"
               >
                 <X className="w-2.5 h-2.5" />
               </button>
             </div>
-            <span className="text-[11px] font-mono text-slate-400">
+            <span className="text-xs font-mono text-slate-400">
               Screen attached · {attachment.width}×{attachment.height}
             </span>
           </div>
@@ -287,7 +287,7 @@ export const HudView: React.FC = () => {
                 ? 'bg-pink-500/20 text-pink-200 border border-pink-400/35'
                 : 'bg-white/[0.06] hover:bg-white/[0.12] text-slate-300 hover:text-white'
             }`}
-            title="Clipboard Quick-Capture (Ctrl+Shift+V)"
+            title="Clipboard Quick-Capture (Ctrl+Shift+V)" aria-label="Clipboard Quick-Capture (Ctrl+Shift+V)"
           >
             <Clipboard className="w-3.5 h-3.5" />
           </button>
@@ -295,7 +295,7 @@ export const HudView: React.FC = () => {
           <button
             onClick={() => void capture()}
             className="h-8 w-8 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] text-slate-300 hover:text-white flex items-center justify-center transition cursor-pointer shrink-0"
-            title="Capture screen (Ctrl+Shift+S)"
+            title="Capture screen (Ctrl+Shift+S)" aria-label="Capture screen (Ctrl+Shift+S)"
           >
             <Camera className="w-4 h-4" />
           </button>
@@ -308,7 +308,7 @@ export const HudView: React.FC = () => {
                 ? 'bg-emerald-500/25 text-emerald-300 border border-emerald-400/40 animate-pulse'
                 : 'bg-white/[0.06] hover:bg-white/[0.12] text-slate-300 hover:text-white'
             }`}
-            title={listening ? 'Stop & transcribe' : transcribing ? 'Transcribing…' : 'Record voice'}
+            title={listening ? 'Stop & transcribe' : transcribing ? 'Transcribing…' : 'Record voice'} aria-label={listening ? 'Stop and transcribe' : 'Record voice'}
           >
             {listening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
           </button>
@@ -317,7 +317,7 @@ export const HudView: React.FC = () => {
             onClick={() => void submit()}
             disabled={(!prompt.trim() && !attachment) || sending}
             className="h-8 w-8 rounded-xl accent-bg text-white flex items-center justify-center disabled:opacity-35 hover:brightness-110 transition cursor-pointer shrink-0"
-            title="Send (Enter)"
+            title="Send (Enter)" aria-label="Send (Enter)"
           >
             <ArrowUp className="w-4 h-4" />
           </button>
@@ -325,7 +325,7 @@ export const HudView: React.FC = () => {
           <button
             onClick={() => window.sakura?.openMainWindow()}
             className="h-8 w-8 rounded-xl bg-white/[0.05] hover:bg-white/[0.12] text-slate-400 hover:text-white flex items-center justify-center transition cursor-pointer shrink-0"
-            title="Open full Sakura app"
+            title="Open full Sakura app" aria-label="Open full Sakura app"
           >
             <Maximize2 className="w-3.5 h-3.5" />
           </button>
@@ -336,7 +336,7 @@ export const HudView: React.FC = () => {
           <div className="px-3.5 py-2.5 border-t border-white/[0.07] bg-white/[0.025] space-y-2">
             {activeClip ? (
               <>
-                <div className="flex items-center justify-between gap-2 text-[10.5px] text-slate-400">
+                <div className="flex items-center justify-between gap-2 text-xs text-slate-400">
                   <span className="font-mono uppercase tracking-wider">Clipboard Quick-Capture</span>
                   {clipHistory.length > 1 && (
                     <select
@@ -345,7 +345,7 @@ export const HudView: React.FC = () => {
                         const found = clipHistory.find((i) => i.id === e.target.value);
                         if (found) setActiveClip(found);
                       }}
-                      className="bg-black/30 border border-white/10 rounded px-1.5 py-0.5 text-[10px] text-slate-300 max-w-[210px] outline-none"
+                      className="bg-black/30 border border-white/10 rounded px-1.5 py-0.5 text-xs text-slate-300 max-w-[210px] outline-none"
                     >
                       {clipHistory.map((item, idx) => (
                         <option key={item.id} value={item.id} className="bg-[#0e1019]">
@@ -355,31 +355,31 @@ export const HudView: React.FC = () => {
                     </select>
                   )}
                 </div>
-                <pre className="text-[11px] font-mono text-slate-200 bg-black/30 border border-white/[0.06] rounded-lg px-2.5 py-1.5 max-h-16 overflow-hidden whitespace-pre-wrap break-words">
+                <pre className="text-xs font-mono text-slate-200 bg-black/30 border border-white/[0.06] rounded-lg px-2.5 py-1.5 max-h-16 overflow-hidden whitespace-pre-wrap break-words">
                   {activeClip.text.slice(0, 260)}
                 </pre>
                 <div className="flex flex-wrap gap-1.5">
                   <button
                     onClick={() => void runClipAction('explain')}
-                    className="h-7 px-2.5 rounded-lg bg-white/[0.07] hover:bg-white/[0.14] text-[11px] text-white flex items-center gap-1 cursor-pointer"
+                    className="h-7 px-2.5 rounded-lg bg-white/[0.07] hover:bg-white/[0.14] text-xs text-white flex items-center gap-1 cursor-pointer"
                   >
                     <Sparkles className="w-3 h-3 accent-text" /> Explain
                   </button>
                   <button
                     onClick={() => void runClipAction('fix')}
-                    className="h-7 px-2.5 rounded-lg bg-white/[0.07] hover:bg-white/[0.14] text-[11px] text-white flex items-center gap-1 cursor-pointer"
+                    className="h-7 px-2.5 rounded-lg bg-white/[0.07] hover:bg-white/[0.14] text-xs text-white flex items-center gap-1 cursor-pointer"
                   >
                     <Wrench className="w-3 h-3 text-amber-300" /> Fix Error
                   </button>
                   <button
                     onClick={() => void runClipAction('vault')}
-                    className="h-7 px-2.5 rounded-lg bg-white/[0.07] hover:bg-white/[0.14] text-[11px] text-white flex items-center gap-1 cursor-pointer"
+                    className="h-7 px-2.5 rounded-lg bg-white/[0.07] hover:bg-white/[0.14] text-xs text-white flex items-center gap-1 cursor-pointer"
                   >
                     <FileText className="w-3 h-3 text-sky-300" /> Save to Vault
                   </button>
                   <button
                     onClick={() => void runClipAction('memory')}
-                    className="h-7 px-2.5 rounded-lg bg-white/[0.07] hover:bg-white/[0.14] text-[11px] text-white flex items-center gap-1 cursor-pointer"
+                    className="h-7 px-2.5 rounded-lg bg-white/[0.07] hover:bg-white/[0.14] text-xs text-white flex items-center gap-1 cursor-pointer"
                   >
                     <Brain className="w-3 h-3 text-emerald-300" /> Remember as Fact
                   </button>
@@ -397,7 +397,7 @@ export const HudView: React.FC = () => {
         {error && (
           <div className="px-4 py-2 border-t border-white/[0.06] text-xs text-rose-300 bg-rose-500/10 flex items-center justify-between">
             <span className="truncate">{error}</span>
-            <button onClick={() => setError(null)} className="ml-2 text-rose-200 cursor-pointer">
+            <button aria-label="Dismiss error" onClick={() => setError(null)} className="ml-2 text-rose-200 cursor-pointer">
               <X className="w-3.5 h-3.5" />
             </button>
           </div>
@@ -408,7 +408,7 @@ export const HudView: React.FC = () => {
           <div className="border-t border-white/[0.07]">
             <button
               onClick={() => setDrawerOpen((v) => !v)}
-              className="w-full px-4 py-1.5 flex items-center justify-between text-[10.5px] font-mono text-slate-400 hover:text-slate-200 cursor-pointer bg-white/[0.02]"
+              className="w-full px-4 py-1.5 flex items-center justify-between text-xs font-mono text-slate-400 hover:text-slate-200 cursor-pointer bg-white/[0.02]"
             >
               <span className="flex items-center gap-2">
                 <span>{sending ? 'Thinking…' : modelUsed || 'Sakura'}</span>

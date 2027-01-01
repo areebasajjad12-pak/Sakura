@@ -299,7 +299,7 @@ export const SlidesView: React.FC<Props> = ({ onToast }) => {
             >
               <div className="min-w-0">
                 <div className="truncate">{d.title}</div>
-                <div className="text-[10px] font-mono text-slate-500">{d.slides.length} slides</div>
+                <div className="text-xs font-mono text-slate-400">{d.slides.length} slides</div>
               </div>
               <button
                 onClick={(e) => {
@@ -309,7 +309,7 @@ export const SlidesView: React.FC<Props> = ({ onToast }) => {
                     if (activeDeck?.id === d.id) setActiveDeck(null);
                   });
                 }}
-                className="opacity-0 group-hover:opacity-100 text-slate-500 hover:text-rose-400 cursor-pointer"
+                className="opacity-0 group-hover:opacity-100 text-slate-400 hover:text-rose-400 cursor-pointer"
               >
                 <Trash2 className="w-3 h-3" />
               </button>
@@ -329,8 +329,8 @@ export const SlidesView: React.FC<Props> = ({ onToast }) => {
                 <select
                   value={activeTheme.id}
                   onChange={(e) => changeTheme(e.target.value as SlideThemeId)}
-                  className="h-7 px-2 rounded-lg bg-white/[0.06] border border-white/[0.09] text-[11px] text-slate-200 outline-none cursor-pointer"
-                  title="Slide theme"
+                  className="h-7 px-2 rounded-lg bg-white/[0.06] border border-white/[0.09] text-xs text-slate-200 outline-none cursor-pointer"
+                  title="Slide theme" aria-label="Slide theme"
                 >
                   {Object.values(SLIDE_THEMES).map((t) => (
                     <option key={t.id} value={t.id} className="bg-[#0e1019]">
@@ -394,17 +394,17 @@ export const SlidesView: React.FC<Props> = ({ onToast }) => {
                       : 'bg-white/[0.03] border-white/[0.06] text-slate-400 hover:bg-white/[0.06]'
                   }`}
                 >
-                  <div className="flex items-center justify-between text-[10px] font-mono opacity-65">
+                  <div className="flex items-center justify-between text-xs font-mono opacity-65">
                     <span>#{i + 1}</span>
                     <span className="uppercase">{s.layout ?? (i === 0 ? 'hero' : 'bullets')}</span>
                   </div>
-                  <div className="text-[11px] truncate mt-0.5">{s.title}</div>
+                  <div className="text-xs truncate mt-0.5">{s.title}</div>
                 </button>
               ))}
               <button
                 onClick={addSlide}
                 className="shrink-0 h-[52px] px-3 rounded-xl border border-dashed border-white/15 hover:border-pink-400/40 text-xs text-slate-400 hover:text-white flex items-center gap-1 cursor-pointer"
-                title="Add slide"
+                title="Add slide" aria-label="Add slide"
               >
                 <Plus className="w-3.5 h-3.5" /> Add
               </button>
@@ -414,7 +414,7 @@ export const SlidesView: React.FC<Props> = ({ onToast }) => {
             <div className="glass-panel rounded-2xl p-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-white/[0.06]">
                 <div className="flex items-center gap-2">
-                  <span className="text-[11px] text-slate-400">Layout:</span>
+                  <span className="text-xs text-slate-400">Layout:</span>
                   <select
                     value={currentLayout}
                     onChange={(e) => {
@@ -466,15 +466,15 @@ export const SlidesView: React.FC<Props> = ({ onToast }) => {
                   </select>
                   <button
                     onClick={addSlide}
-                    className="h-7 px-2 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] text-[11px] text-slate-200 flex items-center gap-1 cursor-pointer"
-                    title="Add new slide after current"
+                    className="h-7 px-2 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] text-xs text-slate-200 flex items-center gap-1 cursor-pointer"
+                    title="Add new slide after current" aria-label="Add new slide after current"
                   >
                     <Plus className="w-3 h-3" /> Add
                   </button>
                   <button
                     onClick={duplicateSlide}
-                    className="h-7 px-2 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] text-[11px] text-slate-200 flex items-center gap-1 cursor-pointer"
-                    title="Duplicate slide"
+                    className="h-7 px-2 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] text-xs text-slate-200 flex items-center gap-1 cursor-pointer"
+                    title="Duplicate slide" aria-label="Duplicate slide"
                   >
                     <Copy className="w-3 h-3" /> Duplicate
                   </button>
@@ -482,7 +482,7 @@ export const SlidesView: React.FC<Props> = ({ onToast }) => {
                     onClick={() => moveSlide(-1)}
                     disabled={activeIdx === 0}
                     className="h-7 w-7 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] text-slate-200 flex items-center justify-center disabled:opacity-30 cursor-pointer"
-                    title="Move slide left"
+                    title="Move slide left" aria-label="Move slide left"
                   >
                     <ArrowLeft className="w-3 h-3" />
                   </button>
@@ -490,15 +490,15 @@ export const SlidesView: React.FC<Props> = ({ onToast }) => {
                     onClick={() => moveSlide(1)}
                     disabled={activeIdx >= activeDeck.slides.length - 1}
                     className="h-7 w-7 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] text-slate-200 flex items-center justify-center disabled:opacity-30 cursor-pointer"
-                    title="Move slide right"
+                    title="Move slide right" aria-label="Move slide right"
                   >
                     <ArrowRight className="w-3 h-3" />
                   </button>
                   {activeDeck.slides.length > 1 && (
                     <button
                       onClick={deleteCurrentSlide}
-                      className="h-7 px-2 rounded-lg bg-white/[0.04] hover:bg-rose-500/20 text-[11px] text-slate-400 hover:text-rose-300 flex items-center gap-1 cursor-pointer"
-                      title="Delete slide"
+                      className="h-7 px-2 rounded-lg bg-white/[0.04] hover:bg-rose-500/20 text-xs text-slate-400 hover:text-rose-300 flex items-center gap-1 cursor-pointer"
+                      title="Delete slide" aria-label="Delete slide"
                     >
                       <Trash2 className="w-3 h-3" /> Delete
                     </button>
@@ -510,7 +510,7 @@ export const SlidesView: React.FC<Props> = ({ onToast }) => {
                   <button
                     onClick={() => void runSlideAction('concise')}
                     disabled={Boolean(aiBusy)}
-                    className="h-7 px-2.5 rounded-lg bg-white/[0.06] hover:bg-pink-500/20 border border-white/[0.08] hover:border-pink-400/35 text-[11px] text-slate-200 flex items-center gap-1 disabled:opacity-45 cursor-pointer"
+                    className="h-7 px-2.5 rounded-lg bg-white/[0.06] hover:bg-pink-500/20 border border-white/[0.08] hover:border-pink-400/35 text-xs text-slate-200 flex items-center gap-1 disabled:opacity-45 cursor-pointer"
                   >
                     <Wand2 className="w-3 h-3 accent-text" />
                     {aiBusy === 'concise' ? 'Rewriting…' : 'Rewrite Concise'}
@@ -518,7 +518,7 @@ export const SlidesView: React.FC<Props> = ({ onToast }) => {
                   <button
                     onClick={() => void runSlideAction('diagram')}
                     disabled={Boolean(aiBusy)}
-                    className="h-7 px-2.5 rounded-lg bg-white/[0.06] hover:bg-sky-500/20 border border-white/[0.08] hover:border-sky-400/35 text-[11px] text-slate-200 flex items-center gap-1 disabled:opacity-45 cursor-pointer"
+                    className="h-7 px-2.5 rounded-lg bg-white/[0.06] hover:bg-sky-500/20 border border-white/[0.08] hover:border-sky-400/35 text-xs text-slate-200 flex items-center gap-1 disabled:opacity-45 cursor-pointer"
                   >
                     <GitBranch className="w-3 h-3 text-sky-300" />
                     {aiBusy === 'diagram' ? 'Drawing…' : 'Generate Diagram'}
@@ -526,7 +526,7 @@ export const SlidesView: React.FC<Props> = ({ onToast }) => {
                   <button
                     onClick={() => void runSlideAction('notes')}
                     disabled={Boolean(aiBusy)}
-                    className="h-7 px-2.5 rounded-lg bg-white/[0.06] hover:bg-emerald-500/20 border border-white/[0.08] hover:border-emerald-400/35 text-[11px] text-slate-200 flex items-center gap-1 disabled:opacity-45 cursor-pointer"
+                    className="h-7 px-2.5 rounded-lg bg-white/[0.06] hover:bg-emerald-500/20 border border-white/[0.08] hover:border-emerald-400/35 text-xs text-slate-200 flex items-center gap-1 disabled:opacity-45 cursor-pointer"
                   >
                     <MessageSquareText className="w-3 h-3 text-emerald-300" />
                     {aiBusy === 'notes' ? 'Writing…' : 'Add Speaker Notes'}
@@ -553,7 +553,7 @@ export const SlidesView: React.FC<Props> = ({ onToast }) => {
               {currentLayout === 'two-column' && (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="text-[10.5px] font-mono text-slate-400 block mb-1">Left Column (one per line)</label>
+                    <label className="text-xs font-mono text-slate-400 block mb-1">Left Column (one per line)</label>
                     <textarea
                       rows={4}
                       value={(currentSlide.leftColumn ?? []).join('\n')}
@@ -562,7 +562,7 @@ export const SlidesView: React.FC<Props> = ({ onToast }) => {
                     />
                   </div>
                   <div>
-                    <label className="text-[10.5px] font-mono text-slate-400 block mb-1">Right Column (one per line)</label>
+                    <label className="text-xs font-mono text-slate-400 block mb-1">Right Column (one per line)</label>
                     <textarea
                       rows={4}
                       value={(currentSlide.rightColumn ?? []).join('\n')}
@@ -575,7 +575,7 @@ export const SlidesView: React.FC<Props> = ({ onToast }) => {
 
               {currentLayout === 'stats' && (
                 <div>
-                  <label className="text-[10.5px] font-mono text-slate-400 block mb-1">
+                  <label className="text-xs font-mono text-slate-400 block mb-1">
                     Stats (one per line: VALUE | Label)
                   </label>
                   <textarea
@@ -599,7 +599,7 @@ export const SlidesView: React.FC<Props> = ({ onToast }) => {
 
               {currentLayout === 'timeline' && (
                 <div>
-                  <label className="text-[10.5px] font-mono text-slate-400 block mb-1">
+                  <label className="text-xs font-mono text-slate-400 block mb-1">
                     Timeline Steps (one per line: Phase Title | Detail)
                   </label>
                   <textarea
@@ -676,7 +676,7 @@ export const SlidesView: React.FC<Props> = ({ onToast }) => {
                     />
                   </div>
                   <div>
-                    <label className="text-[10.5px] font-mono text-slate-400 block mb-1">
+                    <label className="text-xs font-mono text-slate-400 block mb-1">
                       Series (one per line: Series Name | 10, 25, 40, 65)
                     </label>
                     <textarea
@@ -714,7 +714,7 @@ export const SlidesView: React.FC<Props> = ({ onToast }) => {
               {currentLayout === 'table' && (
                 <div className="space-y-2 rounded-xl bg-white/[0.025] border border-white/[0.06] p-3">
                   <div>
-                    <label className="text-[10.5px] font-mono text-slate-400 block mb-1">
+                    <label className="text-xs font-mono text-slate-400 block mb-1">
                       Headers (comma-separated)
                     </label>
                     <input
@@ -731,7 +731,7 @@ export const SlidesView: React.FC<Props> = ({ onToast }) => {
                     />
                   </div>
                   <div>
-                    <label className="text-[10.5px] font-mono text-slate-400 block mb-1">
+                    <label className="text-xs font-mono text-slate-400 block mb-1">
                       Rows (one per line, cells separated by |)
                     </label>
                     <textarea
@@ -756,7 +756,7 @@ export const SlidesView: React.FC<Props> = ({ onToast }) => {
 
               {currentLayout === 'diagram' && (
                 <div>
-                  <label className="text-[10.5px] font-mono text-sky-300 block mb-1">
+                  <label className="text-xs font-mono text-sky-300 block mb-1">
                     Mermaid Diagram Code (live preview above)
                   </label>
                   <textarea
@@ -770,7 +770,7 @@ export const SlidesView: React.FC<Props> = ({ onToast }) => {
               )}
 
               <div>
-                <label className="text-[10.5px] font-mono text-slate-400 block mb-1">
+                <label className="text-xs font-mono text-slate-400 block mb-1">
                   {currentLayout === 'hero' ? 'Highlight Chips' : currentLayout === 'bullets' ? 'Bullets' : 'Optional Takeaway Bullets'} (one per line)
                 </label>
                 <textarea
@@ -783,7 +783,7 @@ export const SlidesView: React.FC<Props> = ({ onToast }) => {
               </div>
 
               <div>
-                <label className="text-[10.5px] font-mono text-slate-400 block mb-1">Speaker Notes</label>
+                <label className="text-xs font-mono text-slate-400 block mb-1">Speaker Notes</label>
                 <textarea
                   rows={2}
                   value={currentSlide.speakerNotes}
@@ -795,7 +795,7 @@ export const SlidesView: React.FC<Props> = ({ onToast }) => {
             </div>
           </div>
         ) : (
-          <div className="h-full flex flex-col items-center justify-center text-center text-slate-500 gap-2">
+          <div className="h-full flex flex-col items-center justify-center text-center text-slate-400 gap-2">
             <Presentation className="w-10 h-10 opacity-40" />
             <p className="text-sm">Generate a varied, diagram-ready slide deck from any topic on the left.</p>
           </div>

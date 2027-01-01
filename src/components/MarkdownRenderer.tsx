@@ -15,10 +15,10 @@ const CodeBlock: React.FC<{ lang: string; code: string }> = ({ lang, code }) => 
   return (
     <div className="my-2.5 rounded-xl overflow-hidden border border-white/[0.08] bg-[#0b0d16]">
       <div className="flex items-center justify-between px-3 py-1.5 border-b border-white/[0.06] bg-white/[0.03]">
-        <span className="text-[11px] font-mono text-slate-400">{lang || 'code'}</span>
+        <span className="text-xs font-mono text-slate-400">{lang || 'code'}</span>
         <button
-          onClick={copy}
-          className="flex items-center gap-1 text-[11px] text-slate-400 hover:text-white transition cursor-pointer"
+          onClick={copy} aria-label="Copy code"
+          className="flex items-center gap-1 text-xs text-slate-400 hover:text-white transition cursor-pointer"
         >
           {copied ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
           {copied ? 'Copied' : 'Copy'}

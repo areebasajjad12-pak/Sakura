@@ -54,7 +54,7 @@ export const MemoryGraph: React.FC<Props> = ({ graph, onSelectNode }) => {
 
   return (
     <div className="rounded-2xl border border-white/[0.08] bg-[#0b0d17]/90 overflow-hidden relative">
-      <div className="absolute top-3 left-4 flex flex-wrap gap-3 text-[11px] text-slate-400 z-10">
+      <div className="absolute top-3 left-4 flex flex-wrap gap-3 text-xs text-slate-400 z-10">
         {Object.entries(CATEGORY_COLORS).map(([cat, color]) => (
           <span key={cat} className="flex items-center gap-1.5 capitalize">
             <span className="w-2 h-2 rounded-full" style={{ background: color }} />
@@ -105,7 +105,7 @@ export const MemoryGraph: React.FC<Props> = ({ graph, onSelectNode }) => {
                 x={n.x}
                 y={n.y + r + 14}
                 textAnchor="middle"
-                className="fill-slate-300 text-[10px] pointer-events-none select-none"
+                className="fill-slate-300 text-xs pointer-events-none select-none"
               >
                 {n.label.length > 20 ? `${n.label.slice(0, 18)}…` : n.label}
               </text>

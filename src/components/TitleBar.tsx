@@ -36,7 +36,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({
           <Sparkles className="w-3.5 h-3.5 text-white" />
         </div>
         <span className="text-sm font-semibold tracking-tight text-slate-100">Sakura</span>
-        <span className="text-[10px] font-mono uppercase tracking-wider px-1.5 py-0.5 rounded bg-white/[0.06] text-slate-400">
+        <span className="text-xs font-mono uppercase tracking-wider px-1.5 py-0.5 rounded bg-white/[0.06] text-slate-400">
           Ambient OS
         </span>
       </div>
@@ -50,7 +50,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({
           <Search className="w-3 h-3 opacity-70" />
           <span>Command palette…</span>
         </span>
-        <kbd className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-white/[0.06] text-slate-400">
+        <kbd className="font-mono text-xs px-1.5 py-0.5 rounded bg-white/[0.06] text-slate-400">
           Ctrl+K
         </kbd>
       </button>
@@ -59,8 +59,8 @@ export const TitleBar: React.FC<TitleBarProps> = ({
       <div className="flex items-center gap-2 app-no-drag">
         <button
           onClick={onOpenSettings}
-          title="System services status"
-          className="hidden md:flex items-center gap-2 h-6 px-2.5 rounded-full bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.07] text-[11px] transition cursor-pointer"
+          title="System services status" aria-label="System services status"
+          className="hidden md:flex items-center gap-2 h-6 px-2.5 rounded-full bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.07] text-xs transition cursor-pointer"
         >
           <span
             className={`w-1.5 h-1.5 rounded-full ${
@@ -69,12 +69,12 @@ export const TitleBar: React.FC<TitleBarProps> = ({
           />
           <span className="text-slate-300">{online ? 'Brain Live' : 'Starting…'}</span>
           {health?.goEngine?.online && (
-            <span className="text-[10px] font-mono text-sky-300 border-l border-white/10 pl-2">
+            <span className="text-xs font-mono text-sky-300 border-l border-white/10 pl-2">
               GO
             </span>
           )}
           <span
-            className={`text-[10px] font-mono border-l border-white/10 pl-2 ${
+            className={`text-xs font-mono border-l border-white/10 pl-2 ${
               hasGeminiKey ? 'text-pink-300' : 'text-amber-300'
             }`}
           >
@@ -82,7 +82,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({
           </span>
         </button>
 
-        <span className="hidden lg:inline-block text-[10px] font-mono text-slate-500 px-1">
+        <span className="hidden lg:inline-block text-xs font-mono text-slate-400 px-1">
           {hotkey}
         </span>
 
