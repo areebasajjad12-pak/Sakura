@@ -257,3 +257,48 @@ test('CSP: app forbids inline scripts; exported slides use nonce + mermaid stric
   assert.ok(main.includes("action: 'deny'"));
   assert.ok(main.includes('isDirectory()'), 'openPath must be directory-only');
 });
+
+const { SAKURA_SELF_KNOWLEDGE, SAKURA_VISION_SELF_NOTE, SAKURA_SELF_MEMORIES } = require('../dist-electron/server/self_knowledge.js');
+const { SakuraDB } = require('../dist-electron/server/server_db.js');
+
+test('self-knowledge prompt teaches identity and self-recognition', () => {
+  for (const needle of ['You are Sakura', 'Areeba', 'Alt+Space', 'Mini-HUD', 'first person', 'Muse', 'not you', 'Jarvis', 'Folio', 'OrbitalGuard', 'Electron 45', 'safeStorage']) {
+    assert.ok(SAKURA_SELF_KNOWLEDGE.includes(needle), `missing: ${needle}`);
+  }
+  assert.ok(SAKURA_VISION_SELF_NOTE.includes('that is YOU'));
+  // Sane prompt size, no secret-shaped strings.
+  assert.ok(SAKURA_SELF_KNOWLEDGE.length < 4000);
+  assert.ok(!/AIza[0-9A-Za-z_-]{20,}/.test(SAKURA_SELF_KNOWLEDGE));
+});
+
+test('self-memory seeds are idempotent and preserve user memories', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sakura-self-test-'));
+  try {
+    const db1 = new SakuraDB(dir);
+    await db1.init();
+    // A user memory that must survive reseeding untouched.
+    db1.run(
+      `INSERT INTO memories (id, content, summary, category, tags, source, importance, pinned, embedding, embedding_kind, access_count, created_at, updated_at)
+       VALUES ('user-mem-1', 'Areeba prefers dark glass UI', NULL, 'preference', '[]', 'manual', 0.8, 0, NULL, 'local', 0, 1, 1)`
+    );
+    db1.flush();
+    db1.close();
+
+    const db2 = new SakuraDB(dir);
+    await db2.init();
+    const selfRows = db2.all("SELECT id, source FROM memories WHERE source = 'self-knowledge' ORDER BY id");
+    assert.equal(selfRows.length, SAKURA_SELF_MEMORIES.length);
+    assert.deepEqual(selfRows.map((r) => r.id).sort(), SAKURA_SELF_MEMORIES.map((s) => s.id).sort());
+    const user = db2.get("SELECT content FROM memories WHERE id = 'user-mem-1'");
+    assert.equal(user.content, 'Areeba prefers dark glass UI');
+    db2.close();
+
+    // Third init: still no duplicates.
+    const db3 = new SakuraDB(dir);
+    await db3.init();
+    assert.equal(db3.get("SELECT COUNT(*) AS c FROM memories WHERE source = 'self-knowledge'").c, SAKURA_SELF_MEMORIES.length);
+    db3.close();
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
