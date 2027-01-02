@@ -161,6 +161,7 @@ import { SakuraDB, ConversationRow, MessageRow, MemoryRow, AutomationRow, Automa
 import { CryptoVault, VaultKeyProtector } from './crypto_vault';
 import { ServerMemoryEngine } from './server_memory';
 import { GeminiProxy, ChatTurn, DEFAULT_PERSONA_PROMPT } from './gemini_proxy';
+import { SAKURA_SELF_KNOWLEDGE, SAKURA_VISION_SELF_NOTE } from './self_knowledge';
 
 export interface SakuraServerHandle {
   port: number;
@@ -877,9 +878,11 @@ export async function startSakuraServer(opts?: {
 
     const baseSystem = db.getSetting<string>('systemPrompt', DEFAULT_PERSONA_PROMPT);
     const visionFocusNote = imageBase64
-      ? '\n\nIMPORTANT: The user has attached a live screenshot of their screen. Focus your answer directly on what is visible in the screenshot right now. Only mention recalled local memories if they directly relate to what is on screen.'
+      ? `\n\nIMPORTANT: The user has attached a live screenshot of their screen. Focus your answer directly on what is visible in the screenshot right now. Only mention recalled local memories if they directly relate to what is on screen. ${SAKURA_VISION_SELF_NOTE}`
       : '';
-    const systemInstruction = `${baseSystem}${visionFocusNote}\n\nCurrent local time: ${new Date().toString()}\nPlatform: ${os.platform()} (${os.arch()})\n\n--- RETRIEVED LOCAL BRAIN MEMORIES ---\n${memoryContext}\n--- END MEMORIES ---`;
+    // Self-knowledge is always appended, even over a customised persona, so
+    // Sakura recognises herself in screenshots and conversations about her.
+    const systemInstruction = `${baseSystem}\n\n${SAKURA_SELF_KNOWLEDGE}${visionFocusNote}\n\nCurrent local time: ${new Date().toString()}\nPlatform: ${os.platform()} (${os.arch()})\n\n--- RETRIEVED LOCAL BRAIN MEMORIES ---\n${memoryContext}\n--- END MEMORIES ---`;
 
     // Build recent turn history (exclude current user msg which we append explicitly)
     const histRows = db.all<MessageRow>(

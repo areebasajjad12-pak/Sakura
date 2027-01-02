@@ -1,5 +1,6 @@
 import { SakuraDB } from './server_db';
 import { CryptoVault } from './crypto_vault';
+import { SAKURA_VISION_SELF_NOTE } from './self_knowledge';
 
 const GEMINI_BASE = 'https://generativelanguage.googleapis.com/v1beta';
 export const DEFAULT_FLASH_MODEL = 'gemini-3.5-flash-lite';
@@ -254,7 +255,7 @@ export class GeminiProxy {
       : opts.contents;
 
     const systemInstruction = opts.imageBase64
-      ? `${opts.systemInstruction}\n\nThe user has attached a live screenshot of their screen. Focus your answer directly on what is visible in the screenshot right now. Only mention recalled local memories if they directly relate to what is on screen.`
+      ? `${opts.systemInstruction}\n\nThe user has attached a live screenshot of their screen. Focus your answer directly on what is visible in the screenshot right now. Only mention recalled local memories if they directly relate to what is on screen. ${SAKURA_VISION_SELF_NOTE}`
       : opts.systemInstruction;
 
     const sendOnce = async (modelId: string) => {

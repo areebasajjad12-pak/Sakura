@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import initSqlJs, { Database } from 'sql.js';
+import { SAKURA_SELF_MEMORIES } from './self_knowledge';
 
 export interface ConversationRow {
   id: string;
@@ -230,6 +231,30 @@ export class SakuraDB {
   private seedDefaults(): void {
     const memCount = this.get<{ c: number }>('SELECT COUNT(*) AS c FROM memories')?.c ?? 0;
     const now = Date.now();
+    // Self-knowledge memories: stable ids + INSERT OR IGNORE makes this
+    // idempotent across restarts and upgrades, and never overwrites or
+    // deletes user memories. Source marks them as Sakura's own facts.
+    for (const seed of SAKURA_SELF_MEMORIES) {
+      this.run(
+        `INSERT OR IGNORE INTO memories (id, content, summary, category, tags, source, importance, pinned, embedding, embedding_kind, access_count, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          seed.id,
+          seed.content,
+          seed.summary,
+          'system',
+          JSON.stringify(seed.tags),
+          'self-knowledge',
+          0.95,
+          1,
+          null,
+          'local',
+          0,
+          now,
+          now,
+        ]
+      );
+    }
     if (memCount === 0) {
       this.run(
         `INSERT INTO memories (id, content, summary, category, tags, source, importance, pinned, embedding, embedding_kind, access_count, created_at, updated_at)
