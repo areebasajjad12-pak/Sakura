@@ -254,9 +254,15 @@ export class GeminiProxy {
         })
       : opts.contents;
 
-    const systemInstruction = opts.imageBase64
-      ? `${opts.systemInstruction}\n\nThe user has attached a live screenshot of their screen. Focus your answer directly on what is visible in the screenshot right now. Only mention recalled local memories if they directly relate to what is on screen. ${SAKURA_VISION_SELF_NOTE}`
-      : opts.systemInstruction;
+    // Vision note goes BEFORE the changelog final-word block so the
+    // changelog stays last (recency) even on screenshot turns.
+    const visionNote = `The user has attached a live screenshot of their screen. Focus your answer directly on what is visible in the screenshot right now. Only mention recalled local memories if they directly relate to what is on screen. ${SAKURA_VISION_SELF_NOTE}`;
+    const changelogMarker = '--- YOUR CHANGELOG (FINAL WORD';
+    const systemInstruction = !opts.imageBase64
+      ? opts.systemInstruction
+      : opts.systemInstruction.includes(changelogMarker)
+        ? opts.systemInstruction.replace(changelogMarker, `${visionNote}\n\n${changelogMarker}`)
+        : `${opts.systemInstruction}\n\n${visionNote}`;
 
     const sendOnce = async (modelId: string) => {
       const url = `${GEMINI_BASE}/models/${encodeURIComponent(modelId)}:generateContent`;
