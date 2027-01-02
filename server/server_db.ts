@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import initSqlJs, { Database } from 'sql.js';
-import { SAKURA_SELF_MEMORIES } from './self_knowledge';
+import { SAKURA_SELF_MEMORIES, SAKURA_SELF_KNOWLEDGE_VERSION } from './self_knowledge';
 
 export interface ConversationRow {
   id: string;
@@ -231,29 +231,46 @@ export class SakuraDB {
   private seedDefaults(): void {
     const memCount = this.get<{ c: number }>('SELECT COUNT(*) AS c FROM memories')?.c ?? 0;
     const now = Date.now();
-    // Self-knowledge memories: stable ids + INSERT OR IGNORE makes this
-    // idempotent across restarts and upgrades, and never overwrites or
-    // deletes user memories. Source marks them as Sakura's own facts.
-    for (const seed of SAKURA_SELF_MEMORIES) {
-      this.run(
-        `INSERT OR IGNORE INTO memories (id, content, summary, category, tags, source, importance, pinned, embedding, embedding_kind, access_count, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [
-          seed.id,
-          seed.content,
-          seed.summary,
-          'system',
-          JSON.stringify(seed.tags),
-          'self-knowledge',
-          0.95,
-          1,
-          null,
-          'local',
-          0,
-          now,
-          now,
-        ]
-      );
+    // Self-knowledge memories: versioned upsert. When the stored version is
+    // older than SAKURA_SELF_KNOWLEDGE_VERSION (including installs seeded
+    // before versioning existed), seed rows are refreshed so corrected facts
+    // replace stale ones. The ON CONFLICT guard only ever updates rows whose
+    // source is 'self-knowledge'; user memories are never touched, and
+    // created_at/access_count survive an update.
+    const storedSelfVersion = this.getSetting<number>('self_knowledge_version', 0);
+    if (storedSelfVersion < SAKURA_SELF_KNOWLEDGE_VERSION) {
+      for (const seed of SAKURA_SELF_MEMORIES) {
+        this.run(
+          `INSERT INTO memories (id, content, summary, category, tags, source, importance, pinned, embedding, embedding_kind, access_count, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(id) DO UPDATE SET
+             content = excluded.content,
+             summary = excluded.summary,
+             category = excluded.category,
+             tags = excluded.tags,
+             importance = excluded.importance,
+             pinned = excluded.pinned,
+             embedding = NULL,
+             updated_at = excluded.updated_at
+           WHERE memories.source = 'self-knowledge'`,
+          [
+            seed.id,
+            seed.content,
+            seed.summary,
+            'system',
+            JSON.stringify(seed.tags),
+            'self-knowledge',
+            0.95,
+            1,
+            null,
+            'local',
+            0,
+            now,
+            now,
+          ]
+        );
+      }
+      this.setSetting('self_knowledge_version', SAKURA_SELF_KNOWLEDGE_VERSION);
     }
     if (memCount === 0) {
       this.run(

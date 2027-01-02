@@ -258,7 +258,7 @@ test('CSP: app forbids inline scripts; exported slides use nonce + mermaid stric
   assert.ok(main.includes('isDirectory()'), 'openPath must be directory-only');
 });
 
-const { SAKURA_SELF_KNOWLEDGE, SAKURA_VISION_SELF_NOTE, SAKURA_SELF_MEMORIES } = require('../dist-electron/server/self_knowledge.js');
+const { SAKURA_SELF_KNOWLEDGE, SAKURA_VISION_SELF_NOTE, SAKURA_SELF_MEMORIES, SAKURA_SELF_KNOWLEDGE_VERSION } = require('../dist-electron/server/self_knowledge.js');
 const { SakuraDB } = require('../dist-electron/server/server_db.js');
 
 test('self-knowledge prompt teaches identity and self-recognition', () => {
@@ -266,6 +266,11 @@ test('self-knowledge prompt teaches identity and self-recognition', () => {
     assert.ok(SAKURA_SELF_KNOWLEDGE.includes(needle), `missing: ${needle}`);
   }
   assert.ok(SAKURA_VISION_SELF_NOTE.includes('that is YOU'));
+  // Changelog accuracy: dated PR list, sibling work is not her changelog,
+  // no invented upgrades, unknown changes are disclaimed.
+  for (const needle of ['2027-01-01 PR #1', '2027-01-02 PR #2', '2027-01-02 PR #3', 'ONLY changes you may claim', 'NOT a change in you', 'ML Agent Lab', 'Do not invent upgrades', 'not in your changelog']) {
+    assert.ok(SAKURA_SELF_KNOWLEDGE.includes(needle), `missing changelog rule: ${needle}`);
+  }
   // Sane prompt size, no secret-shaped strings.
   assert.ok(SAKURA_SELF_KNOWLEDGE.length < 4000);
   assert.ok(!/AIza[0-9A-Za-z_-]{20,}/.test(SAKURA_SELF_KNOWLEDGE));
@@ -297,6 +302,44 @@ test('self-memory seeds are idempotent and preserve user memories', async () => 
     const db3 = new SakuraDB(dir);
     await db3.init();
     assert.equal(db3.get("SELECT COUNT(*) AS c FROM memories WHERE source = 'self-knowledge'").c, SAKURA_SELF_MEMORIES.length);
+    db3.close();
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('self-knowledge version bump replaces stale changelog, preserves user memories', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sakura-self-upgrade-'));
+  try {
+    const db1 = new SakuraDB(dir);
+    await db1.init();
+    // Simulate a pre-versioning install: stale changelog text, no version row,
+    // plus a user memory that must survive untouched.
+    db1.run("UPDATE memories SET content = 'STALE: I got a voice upgrade and an ML Agent Lab' WHERE id = 'self-knowledge-changelog'");
+    db1.run("DELETE FROM settings WHERE key = 'self_knowledge_version'");
+    db1.run(
+      `INSERT INTO memories (id, content, summary, category, tags, source, importance, pinned, embedding, embedding_kind, access_count, created_at, updated_at)
+       VALUES ('user-mem-2', 'Areeba likes notebook themes', NULL, 'preference', '[]', 'manual', 0.8, 0, NULL, 'local', 0, 1, 1)`
+    );
+    db1.flush();
+    db1.close();
+
+    const db2 = new SakuraDB(dir);
+    await db2.init();
+    const changelog = db2.get("SELECT content FROM memories WHERE id = 'self-knowledge-changelog'");
+    assert.ok(!changelog.content.includes('STALE'), 'stale changelog must be replaced on version bump');
+    assert.ok(changelog.content.includes('2027-01-02 PR #3'));
+    assert.ok(changelog.content.includes('not a change in me'));
+    assert.equal(db2.getSetting('self_knowledge_version', 0), SAKURA_SELF_KNOWLEDGE_VERSION);
+    assert.equal(db2.get("SELECT content FROM memories WHERE id = 'user-mem-2'").content, 'Areeba likes notebook themes');
+    assert.equal(db2.get("SELECT COUNT(*) AS c FROM memories WHERE source = 'self-knowledge'").c, SAKURA_SELF_MEMORIES.length);
+    // Same version: a later local edit to a seed row is not clobbered.
+    db2.run("UPDATE memories SET content = 'locally edited' WHERE id = 'self-knowledge-changelog'");
+    db2.flush();
+    db2.close();
+    const db3 = new SakuraDB(dir);
+    await db3.init();
+    assert.equal(db3.get("SELECT content FROM memories WHERE id = 'self-knowledge-changelog'").content, 'locally edited');
     db3.close();
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
