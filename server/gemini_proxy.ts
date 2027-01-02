@@ -144,10 +144,10 @@ export class GeminiProxy {
     const key = this.getApiKey();
     if (!key) return null;
     const model = this.db.getSetting<string>('embeddingModel', 'gemini-embedding-001');
-    const url = `${GEMINI_BASE}/models/${encodeURIComponent(model)}:embedContent?key=${encodeURIComponent(key)}`;
+    const url = `${GEMINI_BASE}/models/${encodeURIComponent(model)}:embedContent`;
     const res = await fetch(url, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
       body: JSON.stringify({
         content: { parts: [{ text: text.slice(0, 2000) }] },
         outputDimensionality: 256,
@@ -162,8 +162,10 @@ export class GeminiProxy {
   async listModels(): Promise<string[]> {
     const key = this.getApiKey();
     if (!key) return [];
-    const url = `${GEMINI_BASE}/models?pageSize=100&key=${encodeURIComponent(key)}`;
-    const res = await fetch(url, { signal: AbortSignal.timeout(10000) });
+    const res = await fetch(`${GEMINI_BASE}/models?pageSize=100`, {
+      headers: { 'x-goog-api-key': key },
+      signal: AbortSignal.timeout(10000),
+    });
     if (!res.ok) {
       throw new Error(`Gemini models API returned HTTP ${res.status}`);
     }
@@ -256,7 +258,7 @@ export class GeminiProxy {
       : opts.systemInstruction;
 
     const sendOnce = async (modelId: string) => {
-      const url = `${GEMINI_BASE}/models/${encodeURIComponent(modelId)}:generateContent?key=${encodeURIComponent(key)}`;
+      const url = `${GEMINI_BASE}/models/${encodeURIComponent(modelId)}:generateContent`;
       const body: Record<string, unknown> = {
         systemInstruction: { parts: [{ text: systemInstruction }] },
         contents: normalizedContents,
@@ -269,7 +271,7 @@ export class GeminiProxy {
       }
       return fetch(url, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
         body: JSON.stringify(body),
         signal: AbortSignal.timeout(25000),
       });

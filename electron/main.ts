@@ -1,4 +1,4 @@
-import { app, BrowserWindow, Tray, Menu, globalShortcut, ipcMain, Notification, shell, dialog, clipboard, nativeImage, desktopCapturer, screen } from 'electron';
+import { app, BrowserWindow, Tray, Menu, globalShortcut, ipcMain, Notification, shell, dialog, clipboard, nativeImage, desktopCapturer, screen, safeStorage } from 'electron';
 import { spawn, ChildProcess } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -288,7 +288,7 @@ function recordClipboardText(raw: string): boolean {
   return true;
 }
 
-function setClipboardWatcher(enabled: boolean) {
+async function setClipboardWatcher(enabled: boolean) {
   clipboardWatcherEnabled = enabled;
   if (clipboardTimer) {
     clearInterval(clipboardTimer);
@@ -296,20 +296,21 @@ function setClipboardWatcher(enabled: boolean) {
   }
   if (enabled) {
     // Seed lastClipboardText so enabling doesn't immediately re-capture stale secret
-    lastClipboardText = clipboard.readText().trim();
+    lastClipboardText = (await clipboard.readText()).trim();
     clipboardTimer = setInterval(() => {
-      try {
-        const current = clipboard.readText();
-        recordClipboardText(current);
-      } catch {
-        // Ignore transient clipboard lock errors
-      }
+      // Electron 45: clipboard.readText() is async.
+      clipboard
+        .readText()
+        .then((current) => recordClipboardText(current))
+        .catch(() => {
+          // Ignore transient clipboard lock errors
+        });
     }, 1200);
   }
 }
 
-function getSafeClipboardPayload() {
-  const current = clipboard.readText();
+async function getSafeClipboardPayload() {
+  const current = await clipboard.readText();
   recordClipboardText(current);
   return {
     latest: clipboardHistory[0] ?? null,
@@ -334,8 +335,8 @@ function createTray() {
     },
     {
       label: 'Clipboard Quick-Capture (Ctrl+Shift+V)',
-      click: () => {
-        const payload = getSafeClipboardPayload();
+      click: async () => {
+        const payload = await getSafeClipboardPayload();
         showHudWindow();
         hudWindow?.webContents.send('sakura:hud-clipboard', payload);
       },
@@ -425,8 +426,8 @@ function registerIpc() {
   });
 
   ipcMain.handle('sakura:clipboard-read', () => clipboard.readText());
-  ipcMain.handle('sakura:clipboard-write', (_e, text: string) => {
-    clipboard.writeText(text);
+  ipcMain.handle('sakura:clipboard-write', async (_e, text: string) => {
+    await clipboard.writeText(text);
     return true;
   });
 
@@ -467,8 +468,8 @@ function registerIpc() {
     showWindow();
   });
 
-  ipcMain.handle('sakura:set-clipboard-watcher', (_e, enabled: boolean) => {
-    setClipboardWatcher(Boolean(enabled));
+  ipcMain.handle('sakura:set-clipboard-watcher', async (_e, enabled: boolean) => {
+    await setClipboardWatcher(Boolean(enabled));
     return clipboardWatcherEnabled;
   });
 
@@ -491,6 +492,13 @@ if (!gotLock) {
       dataDir,
       token: sessionToken,
       onNotify: showNotification,
+      // Vault key wrapped by OS safe storage (DPAPI on Windows);
+      // migrates a legacy plaintext .sakura.key on first run.
+      vaultKeyProtector: {
+        isAvailable: () => safeStorage.isEncryptionAvailable(),
+        encryptString: (plain) => safeStorage.encryptString(plain),
+        decryptString: (encrypted) => safeStorage.decryptString(encrypted),
+      },
     });
 
     const goUrl = startGoEngine(serverHandle.vaultDir);
@@ -527,8 +535,8 @@ if (!gotLock) {
 
     // Ctrl+Shift+V opens Mini-HUD with clipboard quick-capture actions
     try {
-      globalShortcut.register('CommandOrControl+Shift+V', () => {
-        const payload = getSafeClipboardPayload();
+      globalShortcut.register('CommandOrControl+Shift+V', async () => {
+        const payload = await getSafeClipboardPayload();
         showHudWindow();
         setTimeout(() => hudWindow?.webContents.send('sakura:hud-clipboard', payload), 60);
       });

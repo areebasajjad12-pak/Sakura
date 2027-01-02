@@ -67,3 +67,62 @@ test('isValidToken accepts only the exact token', () => {
   assert.equal(isValidToken(token, ''), false);
   assert.equal(isValidToken('short', token), false);
 });
+
+const { resolveVaultKey } = require('../dist-electron/server/crypto_vault.js');
+const { assertSafeBatArgs } = require('../dist-electron/server/server.js');
+
+// Fake OS protector: reversible transform standing in for safeStorage.
+const fakeProtector = {
+  isAvailable: () => true,
+  encryptString: (plain) => Buffer.from('wrapped:' + plain.split('').reverse().join('')),
+  decryptString: (buf) => buf.toString().replace(/^wrapped:/, '').split('').reverse().join(''),
+};
+
+test('vault key migrates legacy plaintext file into wrapped storage', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sakura-vault-test-'));
+  try {
+    // Existing install: legacy key + token encrypted under it.
+    const legacy = new CryptoVault(dir);
+    assert.equal(legacy.keySource, 'legacy-file');
+    const payload = legacy.encrypt('existing-secret');
+    assert.ok(fs.existsSync(path.join(dir, '.sakura.key')));
+
+    // First run with safeStorage: same key, wrapped, legacy removed.
+    const migrated = new CryptoVault(dir, fakeProtector);
+    assert.equal(migrated.keySource, 'migrated-legacy');
+    assert.equal(migrated.decrypt(payload), 'existing-secret');
+    assert.ok(!fs.existsSync(path.join(dir, '.sakura.key')));
+    assert.ok(fs.existsSync(path.join(dir, '.sakura.key.enc')));
+    const wrappedText = fs.readFileSync(path.join(dir, '.sakura.key.enc'), 'utf8');
+    assert.ok(!/^[0-9a-f]{64}$/.test(wrappedText.trim()));
+
+    // Subsequent runs unwrap from safe storage.
+    const reopened = new CryptoVault(dir, fakeProtector);
+    assert.equal(reopened.keySource, 'safe-storage');
+    assert.equal(reopened.decrypt(payload), 'existing-secret');
+
+    // Without safe storage, wrapped key must error, never regenerate.
+    assert.throws(() => new CryptoVault(dir), /safe storage is unavailable/);
+    assert.throws(() => resolveVaultKey(dir, { ...fakeProtector, isAvailable: () => false }), /refusing/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('malformed legacy key throws instead of orphaning tokens', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sakura-vault-test-'));
+  try {
+    fs.writeFileSync(path.join(dir, '.sakura.key'), 'not-a-key');
+    assert.throws(() => new CryptoVault(dir), /malformed/);
+    assert.throws(() => new CryptoVault(dir, fakeProtector), /malformed/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('assertSafeBatArgs blocks cmd.exe metacharacters', () => {
+  assert.doesNotThrow(() => assertSafeBatArgs(['C:\\scripts\\run.bat', 'plain', 'a-b_c.txt']));
+  for (const bad of ['a&calc', 'a|calc', 'a>out', 'a^', '%PATH%', '"quoted"', "it's", 'a\nb']) {
+    assert.throws(() => assertSafeBatArgs([bad]), /metacharacters/);
+  }
+});

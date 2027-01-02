@@ -22,6 +22,17 @@ async function runGitStatusSafe(folderPath: string): Promise<string> {
   return out || 'Clean working tree (no uncommitted changes).';
 }
 
+const CMD_METACHARS = /[&|<>^%"'\r\n\0]/;
+
+/** cmd.exe re-parses its command line; refuse args it could reinterpret. */
+export function assertSafeBatArgs(args: string[]): void {
+  for (const arg of args) {
+    if (CMD_METACHARS.test(arg)) {
+      throw new Error('Blocked .bat argument containing shell metacharacters (& | < > ^ % " \' or newline).');
+    }
+  }
+}
+
 async function runWhitelistedScript(scriptPath: string, args: string[] = []): Promise<string> {
   const resolved = path.resolve(scriptPath.trim());
   if (!fs.existsSync(resolved) || !fs.statSync(resolved).isFile()) {
@@ -40,6 +51,7 @@ async function runWhitelistedScript(scriptPath: string, args: string[] = []): Pr
     bin = 'powershell.exe';
     cmdArgs = ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', resolved, ...args];
   } else if (ext === '.bat') {
+    assertSafeBatArgs([resolved, ...args]);
     bin = 'cmd.exe';
     cmdArgs = ['/c', resolved, ...args];
   } else {
@@ -57,7 +69,7 @@ import express, { Request, Response, NextFunction } from 'express';
 import cors from 'cors';
 import { z } from 'zod';
 import { SakuraDB, ConversationRow, MessageRow, MemoryRow, AutomationRow, AutomationRunRow, ReminderRow, VaultTokenRow, SlideDeckRow } from './server_db';
-import { CryptoVault } from './crypto_vault';
+import { CryptoVault, VaultKeyProtector } from './crypto_vault';
 import { ServerMemoryEngine } from './server_memory';
 import { GeminiProxy, ChatTurn, DEFAULT_PERSONA_PROMPT } from './gemini_proxy';
 
@@ -177,6 +189,7 @@ export async function startSakuraServer(opts?: {
   token?: string;
   goUrl?: string | null;
   onNotify?: (title: string, body: string) => void;
+  vaultKeyProtector?: VaultKeyProtector | null;
 }): Promise<SakuraServerHandle> {
   const port = opts?.port ?? Number(process.env.SAKURA_PORT || 4177);
   const dataDir = opts?.dataDir ?? process.env.SAKURA_DATA_DIR ?? path.join(os.homedir(), '.sakura-os');
@@ -210,7 +223,8 @@ export async function startSakuraServer(opts?: {
 
   const db = new SakuraDB(dataDir);
   await db.init();
-  const cryptoVault = new CryptoVault(dataDir);
+  const cryptoVault = new CryptoVault(dataDir, opts?.vaultKeyProtector ?? null);
+  console.log(`[sakura] Vault key source: ${cryptoVault.keySource}`);
   const gemini = new GeminiProxy(db, cryptoVault);
   const memory = new ServerMemoryEngine(
     db,
