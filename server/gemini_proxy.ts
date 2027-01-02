@@ -91,11 +91,11 @@ export const SAKURA_TOOL_DECLARATIONS: GeminiToolDeclaration[] = [
   {
     name: 'run_saved_automation',
     description:
-      'Run a saved local Sakura automation by its name or ID (open URL, open folder, check git status, notify, snapshot, create note, or request user confirmation for launch_command scripts).',
+      'Run a saved local Sakura automation by its EXACT name or ID (partial names are rejected). Consequential actions (launch_command, open_url, open_folder, create_note, git_status) only request user confirmation in the UI; they do not run until the user approves.',
     parameters: {
       type: 'OBJECT',
       properties: {
-        nameOrId: { type: 'STRING', description: 'Exact or partial name (or ID) of the saved automation.' },
+        nameOrId: { type: 'STRING', description: 'Exact name or ID of the saved automation, copied verbatim from list_automations.' },
       },
       required: ['nameOrId'],
     },

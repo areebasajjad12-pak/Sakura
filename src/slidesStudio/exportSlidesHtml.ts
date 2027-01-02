@@ -6,7 +6,15 @@ function esc(s: string): string {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+/** Per-export CSP nonce so the deck's own inline scripts run, injected ones don't. */
+function cspNonce(): string {
+  const bytes = new Uint8Array(16);
+  globalThis.crypto.getRandomValues(bytes);
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
 function chartHtml(s: SlideItem, theme: SlideThemeSpec): string {
@@ -164,6 +172,7 @@ function renderSlideBodyHtml(s: SlideItem, idx: number, theme: SlideThemeSpec): 
 export function exportDeckToHtml(deck: SlideDeck): string {
   const theme = resolveSlideTheme(deck.theme);
   const hasMermaid = deck.slides.some((s) => s.layout === 'diagram' && s.mermaidCode);
+  const nonce = cspNonce();
 
   const slidesHtml = deck.slides
     .map((s, i) => {
@@ -188,6 +197,7 @@ export function exportDeckToHtml(deck: SlideDeck): string {
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-${nonce}' https://cdn.jsdelivr.net; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src https://cdn.jsdelivr.net; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'" />
 <title>${esc(deck.title)} — Sakura Slides</title>
 <style>
   *{box-sizing:border-box;margin:0;padding:0}
@@ -245,21 +255,26 @@ export function exportDeckToHtml(deck: SlideDeck): string {
     .slide:last-of-type { page-break-after: auto; break-after: auto; }
   }
 </style>
-${hasMermaid ? `<script type="module">
+${hasMermaid ? `<script type="module" nonce="${nonce}">
 import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs';
-mermaid.initialize({ startOnLoad: true, theme: '${theme.mermaidTheme}' });
+// strict: diagram labels are untrusted (AI/user text) — no HTML labels,
+// no click bindings, sanitised output.
+mermaid.initialize({ startOnLoad: true, securityLevel: 'strict', theme: '${theme.mermaidTheme}' });
 </script>` : ''}
 </head>
 <body>
 ${slidesHtml}
 <div class="nav">
-  <button onclick="go(-1)">← Prev</button>
-  <button onclick="go(1)">Next →</button>
-  <button onclick="window.print()">Print / PDF</button>
+  <button id="nav-prev">← Prev</button>
+  <button id="nav-next">Next →</button>
+  <button id="nav-print">Print / PDF</button>
 </div>
-<script>
+<script nonce="${nonce}">
 let idx=0;const slides=[...document.querySelectorAll('.slide')];
 function go(d){slides[idx].classList.remove('active');idx=(idx+d+slides.length)%slides.length;slides[idx].classList.add('active')}
+document.getElementById('nav-prev').addEventListener('click',()=>go(-1));
+document.getElementById('nav-next').addEventListener('click',()=>go(1));
+document.getElementById('nav-print').addEventListener('click',()=>window.print());
 window.addEventListener('keydown',e=>{if(e.key==='ArrowRight'||e.key===' ')go(1);if(e.key==='ArrowLeft')go(-1)});
 </script>
 </body>

@@ -387,8 +387,9 @@ export class ServerMemoryEngine {
       for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
         if (entry.name.startsWith('.') || entry.name === 'node_modules') continue;
         const full = path.join(dir, entry.name);
+        if (entry.isSymbolicLink()) continue; // never index files outside the vault via links
         if (entry.isDirectory()) walk(full);
-        else if (entry.name.toLowerCase().endsWith('.md')) files.push(full);
+        else if (entry.isFile() && entry.name.toLowerCase().endsWith('.md')) files.push(full);
       }
     };
     walk(vaultDir);

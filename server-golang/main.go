@@ -114,13 +114,23 @@ func cosineSim(a, b []float64) float64 {
 	return v
 }
 
+var loopbackOriginRe = regexp.MustCompile(`^https?://(127\.0\.0\.1|localhost)(:\d+)?$`)
+
+func (e *Engine) hasValidToken(r *http.Request) bool {
+	if e.token == "" {
+		return false
+	}
+	got := r.Header.Get("X-Sakura-Token")
+	return len(got) == len(e.token) && subtle.ConstantTimeCompare([]byte(got), []byte(e.token)) == 1
+}
+
 func (e *Engine) authMiddleware(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		// Allow strict loopback CORS
 		origin := r.Header.Get("Origin")
-		if origin == "" || strings.HasPrefix(origin, "http://127.0.0.1:") || strings.HasPrefix(origin, "http://localhost:") || origin == "null" {
+		if origin == "" || loopbackOriginRe.MatchString(origin) || origin == "null" {
 			if origin != "" {
 				w.Header().Set("Access-Control-Allow-Origin", origin)
 			}
@@ -131,19 +141,26 @@ func (e *Engine) authMiddleware(next http.HandlerFunc) http.HandlerFunc {
 			w.WriteHeader(http.StatusNoContent)
 			return
 		}
-		if e.token != "" && r.URL.Path != "/health" {
-			got := r.Header.Get("X-Sakura-Token")
-			if len(got) != len(e.token) || subtle.ConstantTimeCompare([]byte(got), []byte(e.token)) != 1 {
-				w.WriteHeader(http.StatusUnauthorized)
-				_ = json.NewEncoder(w).Encode(map[string]string{"error": "unauthorized"})
-				return
-			}
+		// /health answers a minimal probe unauthenticated (detail is gated
+		// inside the handler). Everything else always requires the token —
+		// an empty configured token must fail closed, never open the API.
+		if r.URL.Path != "/health" && !e.hasValidToken(r) {
+			w.WriteHeader(http.StatusUnauthorized)
+			_ = json.NewEncoder(w).Encode(map[string]string{"error": "unauthorized"})
+			return
 		}
 		next(w, r)
 	}
 }
 
-func (e *Engine) handleHealth(w http.ResponseWriter, _ *http.Request) {
+func (e *Engine) handleHealth(w http.ResponseWriter, r *http.Request) {
+	// Unauthenticated callers (any local process / web page probing
+	// loopback) learn only that something is listening — no versions,
+	// OS/arch, CPU, goroutine or heap detail without the session token.
+	if !e.hasValidToken(r) {
+		_ = json.NewEncoder(w).Encode(map[string]any{"status": "ok", "ok": true})
+		return
+	}
 	var ms runtime.MemStats
 	runtime.ReadMemStats(&ms)
 	_ = json.NewEncoder(w).Encode(HealthResponse{
@@ -310,6 +327,11 @@ func (e *Engine) handleVaultIndex(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	absRoot, err := filepath.Abs(root)
+	if err == nil {
+		if resolved, rerr := filepath.EvalSymlinks(absRoot); rerr == nil {
+			absRoot = resolved
+		}
+	}
 	if err != nil {
 		w.WriteHeader(http.StatusBadRequest)
 		_ = json.NewEncoder(w).Encode(map[string]string{"error": "invalid vault directory"})
@@ -338,6 +360,11 @@ func (e *Engine) handleVaultIndex(w http.ResponseWriter, r *http.Request) {
 			if strings.HasPrefix(name, ".") || name == "node_modules" {
 				return filepath.SkipDir
 			}
+			return nil
+		}
+		// Never follow symlinks: a link inside the vault must not index
+		// Markdown files elsewhere on disk.
+		if d.Type()&fs.ModeSymlink != 0 {
 			return nil
 		}
 		if strings.HasSuffix(strings.ToLower(d.Name()), ".md") {
@@ -477,6 +504,10 @@ func main() {
 	token := flag.String("token", os.Getenv("SAKURA_API_TOKEN"), "Shared session auth token")
 	vaultDir := flag.String("vault", os.Getenv("SAKURA_VAULT_DIR"), "Default vault directory")
 	flag.Parse()
+
+	if strings.TrimSpace(*token) == "" {
+		log.Fatalf("[sakura-go-engine] refusing to start without a session token (-token or SAKURA_API_TOKEN)")
+	}
 
 	engine := &Engine{
 		startedAt: time.Now(),

@@ -8,15 +8,104 @@ import { promisify } from 'node:util';
 const execFileAsync = promisify(execFile);
 const ALLOWED_SCRIPT_EXTS = new Set(['.py', '.ps1', '.bat', '.sh']);
 
-async function runGitStatusSafe(folderPath: string): Promise<string> {
+/**
+ * Args for a read-only `git status` in a folder Sakura does not control.
+ * A malicious repository must not turn a status check into code execution:
+ * repo config can point core.fsmonitor / hooks / pager / external diff /
+ * credential helpers / ssh at arbitrary commands, so every such knob is
+ * overridden on the command line (highest precedence) and system/global
+ * config is disabled via the environment below. --no-optional-locks also
+ * stops git refreshing (writing) the index.
+ */
+export function buildGitStatusArgs(): string[] {
+  return [
+    '--no-optional-locks',
+    '-c', 'core.fsmonitor=false',
+    '-c', 'core.untrackedCache=false',
+    '-c', `core.hooksPath=${os.devNull}`,
+    '-c', 'core.pager=cat',
+    '-c', 'core.attributesFile=',
+    '-c', 'core.excludesFile=',
+    '-c', 'diff.external=',
+    '-c', 'core.sshCommand=',
+    '-c', 'credential.helper=',
+    '-c', 'protocol.allow=never',
+    'status', '--porcelain=v1', '--untracked-files=normal', '--ignore-submodules=all',
+  ];
+}
+
+/**
+ * Clean/smudge/process filter drivers and textconv/merge drivers are named
+ * by the repo, so they cannot be neutralised with a fixed `-c` override,
+ * and `include.path` could import such definitions from another file.
+ * Refuse to run git at all when the repo config defines them (the standard
+ * git-lfs driver commands are the one allowlisted exception).
+ */
+export function assertGitConfigSafe(folderPath: string): void {
+  const dotGit = path.join(folderPath, '.git');
+  let gitDir = dotGit;
+  try {
+    const st = fs.lstatSync(dotGit);
+    if (st.isFile()) {
+      const m = fs.readFileSync(dotGit, 'utf8').match(/^gitdir:\s*(.+)$/m);
+      if (!m) return;
+      gitDir = path.resolve(folderPath, m[1].trim());
+    } else if (!st.isDirectory()) {
+      return;
+    }
+  } catch {
+    return; // Not a repo (or unreadable): git itself will report that.
+  }
+  for (const name of ['config', 'config.worktree']) {
+    const cfgPath = path.join(gitDir, name);
+    if (!fs.existsSync(cfgPath)) continue;
+    let section = '';
+    for (const rawLine of fs.readFileSync(cfgPath, 'utf8').split(/\r?\n/)) {
+      const line = rawLine.trim();
+      const sec = line.match(/^\[([a-zA-Z0-9.-]+)(?:\s+"([^"]*)")?\]/);
+      if (sec) {
+        section = sec[1].toLowerCase() + (sec[2] ? ` "${sec[2]}"` : '');
+        if (section.startsWith('include')) {
+          throw new Error('Blocked git status: repository config uses include/includeIf, which can import executable driver definitions.');
+        }
+        continue;
+      }
+      const kv = line.match(/^([a-zA-Z][a-zA-Z0-9-]*)\s*=\s*(.*)$/);
+      if (!kv) continue;
+      const key = kv[1].toLowerCase();
+      const value = kv[2].trim();
+      const isDriver =
+        (section.startsWith('filter') && ['clean', 'smudge', 'process'].includes(key)) ||
+        (section.startsWith('diff') && ['textconv', 'command'].includes(key)) ||
+        (section.startsWith('merge') && key === 'driver');
+      if (isDriver && !/^git-lfs (clean|smudge|filter-process)( -- %f)?$/.test(value)) {
+        throw new Error(`Blocked git status: repository config defines an executable ${section} ${key} driver. Remove it or run git status manually in a terminal you trust.`);
+      }
+    }
+  }
+}
+
+export async function runGitStatusSafe(folderPath: string): Promise<string> {
   const resolved = path.resolve(folderPath.trim());
   if (!fs.existsSync(resolved) || !fs.statSync(resolved).isDirectory()) {
     throw new Error(`Folder does not exist: ${resolved}`);
   }
-  const { stdout, stderr } = await execFileAsync('git', ['status', '-s'], {
+  assertGitConfigSafe(resolved);
+  const env: NodeJS.ProcessEnv = { ...process.env };
+  // Inherited GIT_* vars could redirect git at a different repo/index.
+  for (const k of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_OBJECT_DIRECTORY', 'GIT_ALTERNATE_OBJECT_DIRECTORIES', 'GIT_COMMON_DIR', 'GIT_NAMESPACE', 'GIT_EXTERNAL_DIFF', 'GIT_SSH_COMMAND', 'GIT_ASKPASS', 'SSH_ASKPASS']) {
+    delete env[k];
+  }
+  env.GIT_CONFIG_NOSYSTEM = '1';
+  env.GIT_CONFIG_SYSTEM = os.devNull;
+  env.GIT_CONFIG_GLOBAL = os.devNull;
+  env.GIT_TERMINAL_PROMPT = '0';
+  env.GIT_PAGER = 'cat';
+  const { stdout, stderr } = await execFileAsync('git', buildGitStatusArgs(), {
     cwd: resolved,
     timeout: 8000,
     windowsHide: true,
+    env,
   });
   const out = `${stdout}${stderr ? `\n${stderr}` : ''}`.trim();
   return out || 'Clean working tree (no uncommitted changes).';
@@ -106,14 +195,99 @@ export function isValidToken(provided: string, expected: string): boolean {
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
+/**
+ * Canonicalise a path, resolving symlinks/junctions in every existing
+ * component (including a dangling final symlink, whose target a later
+ * write would otherwise create outside the vault). Non-existing tail
+ * components are appended to the canonicalised ancestor.
+ */
+function canonicalizePath(p: string, depth = 0): string {
+  if (depth > 40) throw new Error('Too many levels of symbolic links');
+  const suffix: string[] = [];
+  let cur = p;
+  for (;;) {
+    let st: fs.Stats;
+    try {
+      st = fs.lstatSync(cur);
+    } catch {
+      const parent = path.dirname(cur);
+      if (parent === cur) return path.join(cur, ...suffix);
+      suffix.unshift(path.basename(cur));
+      cur = parent;
+      continue;
+    }
+    if (st.isSymbolicLink()) {
+      const target = fs.readlinkSync(cur);
+      return canonicalizePath(path.resolve(path.dirname(cur), target, ...suffix), depth + 1);
+    }
+    return path.join(fs.realpathSync(cur), ...suffix);
+  }
+}
+
 export function resolveSafePath(rootDir: string, relativePath: string): string | null {
-  const normalized = relativePath.replace(/\\/g, '/').replace(/^\/+/, '');
-  const full = path.resolve(rootDir, normalized);
+  if (typeof relativePath !== 'string' || relativePath.includes('\0')) return null;
+  const normalized = relativePath.replace(/\\/g, '/');
+  // Absolute paths (POSIX, UNC, or Windows drive) are never vault-relative.
+  if (normalized.startsWith('/') || /^[a-zA-Z]:/.test(normalized)) return null;
   const absRoot = path.resolve(rootDir);
+  const full = path.resolve(absRoot, normalized);
   if (full !== absRoot && !full.startsWith(absRoot + path.sep)) {
     return null;
   }
-  return full;
+  // Lexical containment is not enough: a symlink inside the vault must not
+  // redirect reads/writes/deletes outside it. Compare canonical paths.
+  try {
+    const realRoot = canonicalizePath(absRoot);
+    const realFull = canonicalizePath(full);
+    if (realFull !== realRoot && !realFull.startsWith(realRoot + path.sep)) {
+      return null;
+    }
+    return realFull;
+  } catch {
+    return null;
+  }
+}
+
+/** Vault notes are Markdown files only — never arbitrary files in the folder. */
+export function resolveSafeVaultNotePath(rootDir: string, relativePath: string): string | null {
+  if (typeof relativePath !== 'string' || !/\.md$/i.test(relativePath.trim())) return null;
+  return resolveSafePath(rootDir, relativePath.trim());
+}
+
+/**
+ * Automations Gemini may ask for by name: exact ID or exact (case-insensitive)
+ * name only. Substring matching let a vague/empty key silently pick the first
+ * automation whose name contained it.
+ */
+export function findAutomationExact<T extends { id: string; name: string }>(
+  rows: T[],
+  nameOrId: string
+): T | null {
+  const key = String(nameOrId ?? '').trim().toLowerCase();
+  if (!key) return null;
+  return (
+    rows.find((r) => r.id.toLowerCase() === key) ??
+    rows.find((r) => r.name.trim().toLowerCase() === key) ??
+    null
+  );
+}
+
+/**
+ * Saved-automation actions with effects beyond Sakura's own read-only state.
+ * When Gemini (which reads untrusted memories/notes/screen text) requests
+ * one, a human must confirm in the UI before it runs.
+ */
+export const CONFIRMATION_REQUIRED_ACTIONS: ReadonlySet<string> = new Set([
+  'launch_command',
+  'open_url',
+  'open_folder',
+  'create_note',
+  'git_status',
+  'shell_safe',
+]);
+
+export function automationRequiresConfirmation(actionType: string): boolean {
+  return CONFIRMATION_REQUIRED_ACTIONS.has(actionType);
 }
 
 function getSystemSnapshot() {
@@ -279,7 +453,15 @@ export async function startSakuraServer(opts?: {
           : 'No matching memories found.';
       } else if (auto.action_type === 'open_url') {
         const target = String(payload.url ?? '');
-        if (!/^https?:\/\//i.test(target)) throw new Error('Only http/https URLs are permitted.');
+        let parsedUrl: URL;
+        try {
+          parsedUrl = new URL(target);
+        } catch {
+          throw new Error('Only http/https URLs are permitted.');
+        }
+        if (!/^https?:$/.test(parsedUrl.protocol) || parsedUrl.username || parsedUrl.password) {
+          throw new Error('Only http/https URLs without embedded credentials are permitted.');
+        }
         output = `OPEN_URL:${target}`;
       } else if (auto.action_type === 'open_folder') {
         const folder = path.resolve(String(payload.path ?? payload.folder ?? '').trim());
@@ -378,30 +560,40 @@ export async function startSakuraServer(opts?: {
         }
       }
       case 'run_saved_automation': {
-        const key = String(args.nameOrId ?? '').trim().toLowerCase();
         const rows = db.all<AutomationRow>('SELECT * FROM automations');
-        const match =
-          rows.find((r) => r.id.toLowerCase() === key) ??
-          rows.find((r) => r.name.toLowerCase() === key) ??
-          rows.find((r) => r.name.toLowerCase().includes(key));
+        const match = findAutomationExact(rows, String(args.nameOrId ?? ''));
         if (!match) {
-          return { error: `No saved automation matching "${args.nameOrId}".`, available: rows.map((r) => r.name) };
+          return {
+            error: `No saved automation with the exact name or ID "${args.nameOrId}". Ask the user which one they mean; do not guess.`,
+            available: rows.map((r) => r.name),
+          };
         }
-        // SAFETY GATE: never execute local scripts directly from Gemini without explicit one-click user confirmation
-        if (match.action_type === 'launch_command') {
+        // SAFETY GATE: consequential actions (scripts, opening URLs/folders,
+        // writing notes, running git in a folder) never run straight from
+        // Gemini — the user confirms the exact target in the UI first.
+        if (automationRequiresConfirmation(match.action_type)) {
           let payload: Record<string, unknown> = {};
           try {
             payload = JSON.parse(match.action_payload || '{}');
           } catch {
             payload = {};
           }
+          const detail =
+            match.action_type === 'launch_command'
+              ? String(payload.scriptPath ?? payload.command ?? '')
+              : match.action_type === 'open_url'
+                ? String(payload.url ?? '')
+                : match.action_type === 'create_note'
+                  ? `Create vault note "${String(payload.title ?? match.name)}"`
+                  : String(payload.path ?? payload.folder ?? '');
           return {
             confirmationRequired: true,
             automationId: match.id,
             name: match.name,
             actionType: match.action_type,
-            scriptPath: String(payload.scriptPath ?? payload.command ?? ''),
-            message: `Waiting for your confirmation to run "${match.name}".`,
+            detail,
+            ...(match.action_type === 'launch_command' ? { scriptPath: detail } : {}),
+            message: `Waiting for your confirmation to run "${match.name}" (${match.action_type}).`,
           };
         }
         const result = await executeAutomation(match);
@@ -459,7 +651,7 @@ export async function startSakuraServer(opts?: {
     let goStatus: Record<string, unknown> | null = null;
     if (goUrl) {
       try {
-        const r = await fetch(`${goUrl}/health`, { signal: AbortSignal.timeout(800) });
+        const r = await fetch(`${goUrl}/health`, { headers: { 'X-Sakura-Token': token }, signal: AbortSignal.timeout(800) });
         if (r.ok) goStatus = (await r.json()) as Record<string, unknown>;
       } catch {
         goStatus = null;
@@ -961,8 +1153,9 @@ export async function startSakuraServer(opts?: {
       for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
         if (entry.name.startsWith('.') || entry.name === 'node_modules') continue;
         const full = path.join(dir, entry.name);
+        if (entry.isSymbolicLink()) continue; // never follow links out of the vault
         if (entry.isDirectory()) walk(full);
-        else if (entry.name.toLowerCase().endsWith('.md')) {
+        else if (entry.isFile() && entry.name.toLowerCase().endsWith('.md')) {
           const stat = fs.statSync(full);
           const content = fs.readFileSync(full, 'utf8');
           const rel = path.relative(vaultDir, full).replace(/\\/g, '/');
@@ -981,8 +1174,8 @@ export async function startSakuraServer(opts?: {
 
   app.get('/api/vault/note', (req, res) => {
     const rel = String(req.query.path ?? '');
-    const full = resolveSafePath(getActiveVaultDir(), rel);
-    if (!full || !fs.existsSync(full)) {
+    const full = resolveSafeVaultNotePath(getActiveVaultDir(), rel);
+    if (!full || !fs.existsSync(full) || !fs.statSync(full).isFile()) {
       res.status(404).json({ error: 'Note not found' });
       return;
     }
@@ -997,8 +1190,8 @@ export async function startSakuraServer(opts?: {
       return;
     }
     const finalRel = rel.toLowerCase().endsWith('.md') ? rel : `${rel}.md`;
-    const full = resolveSafePath(getActiveVaultDir(), finalRel);
-    if (!full) {
+    const full = resolveSafeVaultNotePath(getActiveVaultDir(), finalRel);
+    if (!full || (fs.existsSync(full) && !fs.statSync(full).isFile())) {
       res.status(400).json({ error: 'Invalid note path' });
       return;
     }
@@ -1009,8 +1202,8 @@ export async function startSakuraServer(opts?: {
 
   app.delete('/api/vault/note', (req, res) => {
     const rel = String(req.query.path ?? '');
-    const full = resolveSafePath(getActiveVaultDir(), rel);
-    if (!full || !fs.existsSync(full)) {
+    const full = resolveSafeVaultNotePath(getActiveVaultDir(), rel);
+    if (!full || !fs.existsSync(full) || !fs.statSync(full).isFile()) {
       res.status(404).json({ error: 'Note not found' });
       return;
     }

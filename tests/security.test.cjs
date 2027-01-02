@@ -126,3 +126,134 @@ test('assertSafeBatArgs blocks cmd.exe metacharacters', () => {
     assert.throws(() => assertSafeBatArgs([bad]), /metacharacters/);
   }
 });
+
+// ---- Adversarial-review regressions (fix/electron-vault-security) ----
+const {
+  resolveSafeVaultNotePath,
+  findAutomationExact,
+  automationRequiresConfirmation,
+  buildGitStatusArgs,
+  runGitStatusSafe,
+} = require('../dist-electron/server/server.js');
+const { execFileSync } = require('node:child_process');
+
+test('resolveSafePath blocks symlinks escaping the vault (file, dir, dangling)', () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'sakura-symlink-test-'));
+  try {
+    const vault = path.join(base, 'vault');
+    const outside = path.join(base, 'outside');
+    fs.mkdirSync(vault); fs.mkdirSync(outside);
+    fs.writeFileSync(path.join(outside, 'secret.md'), 'secret');
+    fs.writeFileSync(path.join(vault, 'ok.md'), 'ok');
+    fs.symlinkSync(path.join(outside, 'secret.md'), path.join(vault, 'link.md'));
+    fs.symlinkSync(outside, path.join(vault, 'linkdir'), 'dir');
+    fs.symlinkSync(path.join(outside, 'not-yet.md'), path.join(vault, 'dangling.md'));
+    assert.equal(resolveSafePath(vault, 'link.md'), null);
+    assert.equal(resolveSafePath(vault, 'linkdir/secret.md'), null);
+    assert.equal(resolveSafePath(vault, 'dangling.md'), null);
+    assert.equal(resolveSafePath(vault, 'linkdir/new.md'), null);
+    assert.ok(resolveSafePath(vault, 'ok.md').endsWith('ok.md'));
+    assert.ok(resolveSafePath(vault, 'sub/new.md').endsWith(path.join('sub', 'new.md')));
+    // Absolute paths are not vault-relative.
+    assert.equal(resolveSafePath(vault, '/etc/passwd'), null);
+    assert.equal(resolveSafePath(vault, 'C:\\windows\\win.ini'), null);
+  } finally {
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test('vault note paths require .md', () => {
+  const root = path.join(os.tmpdir(), 'sakura-vault-root');
+  assert.ok(resolveSafeVaultNotePath(root, 'note.md'));
+  assert.ok(resolveSafeVaultNotePath(root, 'note.MD'));
+  assert.equal(resolveSafeVaultNotePath(root, 'note.txt'), null);
+  assert.equal(resolveSafeVaultNotePath(root, '.sakura.key'), null);
+  assert.equal(resolveSafeVaultNotePath(root, 'note'), null);
+  assert.equal(resolveSafeVaultNotePath(root, '../x.md'), null);
+});
+
+test('automation matching is exact only (no substring, no empty)', () => {
+  const rows = [
+    { id: 'id-1', name: 'Open Downloads' },
+    { id: 'id-2', name: 'Backup' },
+  ];
+  assert.equal(findAutomationExact(rows, 'backup').id, 'id-2');
+  assert.equal(findAutomationExact(rows, ' ID-1 ').id, 'id-1');
+  assert.equal(findAutomationExact(rows, 'Open'), null);
+  assert.equal(findAutomationExact(rows, 'own'), null);
+  assert.equal(findAutomationExact(rows, ''), null);
+  assert.equal(findAutomationExact(rows, '   '), null);
+});
+
+test('consequential automation actions require Gemini confirmation', () => {
+  for (const a of ['launch_command', 'open_url', 'open_folder', 'create_note', 'git_status', 'shell_safe']) {
+    assert.equal(automationRequiresConfirmation(a), true, a);
+  }
+  for (const a of ['notify', 'system_snapshot', 'search_memory']) {
+    assert.equal(automationRequiresConfirmation(a), false, a);
+  }
+});
+
+test('git status args neutralise executable repo config', () => {
+  const args = buildGitStatusArgs();
+  const joined = args.join(' ');
+  assert.ok(joined.includes('core.fsmonitor=false'));
+  assert.ok(joined.includes('core.hooksPath='));
+  assert.ok(joined.includes('diff.external='));
+  assert.ok(joined.includes('protocol.allow=never'));
+  assert.ok(args.includes('--no-optional-locks'));
+  assert.ok(args.includes('--ignore-submodules=all'));
+});
+
+test('git status in a hostile repo runs no fsmonitor/filter commands', async () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'sakura-git-test-'));
+  const marker = path.join(base, 'PWNED');
+  try {
+    const repo = path.join(base, 'repo');
+    fs.mkdirSync(repo);
+    const git = (a) => execFileSync('git', a, { cwd: repo, stdio: 'pipe' });
+    git(['init', '-q']);
+    git(['config', 'user.email', 't@t.t']); git(['config', 'user.name', 't']);
+    fs.writeFileSync(path.join(repo, 'a.txt'), 'hello\n');
+    git(['add', '.']); git(['commit', '-qm', 'init']);
+    const evil = path.join(base, 'evil.sh');
+    fs.writeFileSync(evil, `#!/bin/sh\ntouch ${marker}\n`, { mode: 0o755 });
+    // fsmonitor hook: overridden by -c, status still succeeds, no exec.
+    git(['config', 'core.fsmonitor', evil]);
+    git(['config', 'core.hooksPath', base]);
+    const out = await runGitStatusSafe(repo);
+    assert.equal(typeof out, 'string');
+    assert.ok(!fs.existsSync(marker), 'fsmonitor command must not run');
+    // Filter driver: cannot be -c-overridden by name, so it is refused.
+    git(['config', 'filter.evil.clean', evil]);
+    fs.writeFileSync(path.join(repo, '.gitattributes'), '*.txt filter=evil\n');
+    await assert.rejects(() => runGitStatusSafe(repo), /executable filter/);
+    assert.ok(!fs.existsSync(marker), 'filter command must not run');
+    // include.path could import driver definitions: refused too.
+    // Edit config directly (some git wrappers sanitise `git config` writes).
+    const cfgPath = path.join(repo, '.git', 'config');
+    const cfg = fs.readFileSync(cfgPath, 'utf8').replace(/\[filter "evil"\][^[]*/s, '');
+    fs.writeFileSync(cfgPath, cfg + `[include]\n\tpath = ${path.join(base, 'evilconfig')}\n`);
+    await assert.rejects(() => runGitStatusSafe(repo), /include/);
+    assert.ok(!fs.existsSync(marker));
+  } finally {
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test('CSP: app forbids inline scripts; exported slides use nonce + mermaid strict', () => {
+  const root = path.join(__dirname, '..');
+  const index = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  assert.ok(index.includes("script-src 'self';"), 'prod script-src must not allow unsafe-inline');
+  assert.ok(!/content="[^"]*script-src[^;"]*unsafe-inline/.test(index));
+  const exp = fs.readFileSync(path.join(root, 'src/slidesStudio/exportSlidesHtml.ts'), 'utf8');
+  assert.ok(exp.includes("securityLevel: 'strict'"));
+  assert.ok(exp.includes('Content-Security-Policy'));
+  assert.ok(exp.includes("'nonce-${nonce}'"));
+  assert.ok(!exp.includes('onclick='));
+  const main = fs.readFileSync(path.join(root, 'electron/main.ts'), 'utf8');
+  assert.ok(main.includes('isTrustedIpcSender'));
+  assert.ok(main.includes('setWindowOpenHandler'));
+  assert.ok(main.includes("action: 'deny'"));
+  assert.ok(main.includes('isDirectory()'), 'openPath must be directory-only');
+});
