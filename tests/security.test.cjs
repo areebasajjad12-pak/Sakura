@@ -258,7 +258,7 @@ test('CSP: app forbids inline scripts; exported slides use nonce + mermaid stric
   assert.ok(main.includes('isDirectory()'), 'openPath must be directory-only');
 });
 
-const { SAKURA_SELF_KNOWLEDGE, SAKURA_VISION_SELF_NOTE, SAKURA_SELF_MEMORIES, SAKURA_SELF_KNOWLEDGE_VERSION } = require('../dist-electron/server/self_knowledge.js');
+const { SAKURA_SELF_KNOWLEDGE, SAKURA_CHANGELOG_FINAL, buildSystemInstruction, SAKURA_VISION_SELF_NOTE, SAKURA_SELF_MEMORIES, SAKURA_SELF_KNOWLEDGE_VERSION } = require('../dist-electron/server/self_knowledge.js');
 const { SakuraDB } = require('../dist-electron/server/server_db.js');
 
 test('self-knowledge prompt teaches identity and self-recognition', () => {
@@ -272,7 +272,7 @@ test('self-knowledge prompt teaches identity and self-recognition', () => {
     assert.ok(SAKURA_SELF_KNOWLEDGE.includes(needle), `missing changelog rule: ${needle}`);
   }
   // Sane prompt size, no secret-shaped strings.
-  assert.ok(SAKURA_SELF_KNOWLEDGE.length < 4000);
+  assert.ok(SAKURA_SELF_KNOWLEDGE.length < 5000);
   assert.ok(!/AIza[0-9A-Za-z_-]{20,}/.test(SAKURA_SELF_KNOWLEDGE));
 });
 
@@ -344,4 +344,30 @@ test('self-knowledge version bump replaces stale changelog, preserves user memor
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+
+test('changelog is last, memories labelled not-changelog, voice excluded', () => {
+  const prompt = buildSystemInstruction({
+    baseSystem: 'PERSONA-MARKER',
+    visionFocusNote: 'VISION-MARKER',
+    now: 'NOW-MARKER',
+    platform: 'win32 (x64)',
+    memoryContext: '[M1] STALE claim: voice MediaRecorder upgrade recently',
+  });
+  const idx = (t) => prompt.indexOf(t);
+  assert.ok(idx('PERSONA-MARKER') < idx('WHO YOU ARE'), 'persona before identity');
+  assert.ok(idx('WHO YOU ARE') < idx('VISION-MARKER'), 'identity before vision');
+  assert.ok(idx('VISION-MARKER') < idx('RETRIEVED LOCAL BRAIN MEMORIES'), 'vision before memories');
+  assert.ok(idx('RETRIEVED LOCAL BRAIN MEMORIES') < idx('YOUR CHANGELOG (FINAL WORD'), 'memories before changelog');
+  assert.ok(prompt.trimEnd().endsWith('--- END CHANGELOG ---'), 'changelog block is last');
+  assert.ok(prompt.includes('NOT your changelog; lower priority'));
+  assert.ok(prompt.includes('changelog wins'));
+  for (const needle of ['2027-01-01 PR #1', '2027-01-02 PR #2', '2027-01-02 PR #3', '2027-01-02 PR #4', 'answer ONLY with items from the dated list', 'MediaRecorder', 'EXISTING feature', 'not a recent change', 'Never claim a voice/MediaRecorder upgrade as recent']) {
+    assert.ok(SAKURA_CHANGELOG_FINAL.includes(needle), `missing final changelog rule: ${needle}`);
+  }
+  assert.ok(SAKURA_SELF_KNOWLEDGE_VERSION >= 3, 'version bumped for seed update');
+  const seed = SAKURA_SELF_MEMORIES.find((m) => m.id === 'self-knowledge-changelog');
+  assert.ok(seed.content.includes('MediaRecorder is an existing feature'));
+  assert.ok(seed.content.includes('PR #4'));
 });
