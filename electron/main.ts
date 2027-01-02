@@ -1,4 +1,4 @@
-import { app, BrowserWindow, Tray, Menu, globalShortcut, ipcMain, Notification, shell, dialog, clipboard, nativeImage, desktopCapturer, screen } from 'electron';
+import { app, BrowserWindow, Tray, Menu, globalShortcut, ipcMain, Notification, shell, dialog, clipboard, nativeImage, desktopCapturer, screen, safeStorage, session, IpcMainInvokeEvent, WebContents } from 'electron';
 import { spawn, ChildProcess } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -20,6 +20,78 @@ const CLIPBOARD_MAX = 10;
 const sessionToken = crypto.randomBytes(24).toString('hex');
 const EXPRESS_PORT = Number(process.env.SAKURA_PORT || 4177);
 const GO_PORT = Number(process.env.SAKURA_GO_PORT || 4188);
+
+/** Only a loopback Vite dev server may replace the bundled renderer. */
+function getDevUrl(): string | null {
+  const raw = process.env.VITE_DEV_SERVER_URL;
+  if (!raw) return null;
+  try {
+    const u = new URL(raw);
+    if (u.protocol === 'http:' && (u.hostname === '127.0.0.1' || u.hostname === 'localhost')) {
+      return raw;
+    }
+  } catch {
+    // fall through
+  }
+  console.warn('[electron] Ignoring non-loopback VITE_DEV_SERVER_URL');
+  return null;
+}
+
+function isTrustedRendererUrl(rawUrl: string): boolean {
+  try {
+    const u = new URL(rawUrl);
+    const devUrl = getDevUrl();
+    if (devUrl && u.origin === new URL(devUrl).origin) return true;
+    // Bundled renderer: dist/index.html loaded via loadFile (hash allowed for HUD).
+    return u.protocol === 'file:' && decodeURIComponent(u.pathname).replace(/\\/g, '/').endsWith('/dist/index.html');
+  } catch {
+    return false;
+  }
+}
+
+function isTrustedWebContents(wc: WebContents): boolean {
+  return (
+    (wc === mainWindow?.webContents || wc === hudWindow?.webContents) &&
+    isTrustedRendererUrl(wc.getURL())
+  );
+}
+
+/**
+ * IPC is a privileged bridge (token, clipboard, screen capture, dialogs).
+ * Only Sakura's own main/HUD renderer frames may invoke it — never a
+ * navigated-away page, a subframe, or any other webContents.
+ */
+function isTrustedIpcSender(event: IpcMainInvokeEvent): boolean {
+  if (event.sender !== mainWindow?.webContents && event.sender !== hudWindow?.webContents) {
+    return false;
+  }
+  const frameUrl = event.senderFrame?.url ?? '';
+  return isTrustedRendererUrl(frameUrl);
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function handleIpc(channel: string, handler: (event: IpcMainInvokeEvent, ...args: any[]) => unknown) {
+  ipcMain.handle(channel, (event, ...args) => {
+    if (!isTrustedIpcSender(event)) {
+      throw new Error(`Blocked IPC "${channel}" from an untrusted sender`);
+    }
+    return handler(event, ...args);
+  });
+}
+
+/** The renderer must never navigate away or spawn new Electron windows. */
+function guardWebContents(win: BrowserWindow) {
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  win.webContents.on('will-navigate', (event, url) => {
+    if (!isTrustedRendererUrl(url)) event.preventDefault();
+  });
+  win.webContents.on('will-redirect', (event, url) => {
+    if (!isTrustedRendererUrl(url)) event.preventDefault();
+  });
+  win.webContents.on('will-attach-webview', (event) => {
+    event.preventDefault();
+  });
+}
 
 function resolveIconPath(): string {
   const candidates = [
@@ -127,7 +199,8 @@ function createWindow() {
     }
   });
 
-  const devUrl = process.env.VITE_DEV_SERVER_URL;
+  guardWebContents(mainWindow);
+  const devUrl = getDevUrl();
   if (devUrl) {
     void mainWindow.loadURL(devUrl);
   } else {
@@ -175,7 +248,8 @@ function createHudWindow() {
     }
   });
 
-  const devUrl = process.env.VITE_DEV_SERVER_URL;
+  guardWebContents(hudWindow);
+  const devUrl = getDevUrl();
   if (devUrl) {
     void hudWindow.loadURL(`${devUrl}#hud`);
   } else {
@@ -288,7 +362,7 @@ function recordClipboardText(raw: string): boolean {
   return true;
 }
 
-function setClipboardWatcher(enabled: boolean) {
+async function setClipboardWatcher(enabled: boolean) {
   clipboardWatcherEnabled = enabled;
   if (clipboardTimer) {
     clearInterval(clipboardTimer);
@@ -296,20 +370,21 @@ function setClipboardWatcher(enabled: boolean) {
   }
   if (enabled) {
     // Seed lastClipboardText so enabling doesn't immediately re-capture stale secret
-    lastClipboardText = clipboard.readText().trim();
+    lastClipboardText = (await clipboard.readText()).trim();
     clipboardTimer = setInterval(() => {
-      try {
-        const current = clipboard.readText();
-        recordClipboardText(current);
-      } catch {
-        // Ignore transient clipboard lock errors
-      }
+      // Electron 45: clipboard.readText() is async.
+      clipboard
+        .readText()
+        .then((current) => recordClipboardText(current))
+        .catch(() => {
+          // Ignore transient clipboard lock errors
+        });
     }, 1200);
   }
 }
 
-function getSafeClipboardPayload() {
-  const current = clipboard.readText();
+async function getSafeClipboardPayload() {
+  const current = await clipboard.readText();
   recordClipboardText(current);
   return {
     latest: clipboardHistory[0] ?? null,
@@ -334,8 +409,8 @@ function createTray() {
     },
     {
       label: 'Clipboard Quick-Capture (Ctrl+Shift+V)',
-      click: () => {
-        const payload = getSafeClipboardPayload();
+      click: async () => {
+        const payload = await getSafeClipboardPayload();
         showHudWindow();
         hudWindow?.webContents.send('sakura:hud-clipboard', payload);
       },
@@ -360,7 +435,7 @@ function createTray() {
 }
 
 function registerIpc() {
-  ipcMain.handle('sakura:get-config', () => ({
+  handleIpc('sakura:get-config', () => ({
     serverUrl: serverHandle?.url ?? `http://127.0.0.1:${EXPRESS_PORT}`,
     goUrl: goProcess ? `http://127.0.0.1:${GO_PORT}` : null,
     token: sessionToken,
@@ -371,7 +446,7 @@ function registerIpc() {
     hotkey: process.platform === 'darwin' ? 'Option+Space' : 'Alt+Space',
   }));
 
-  ipcMain.handle('sakura:window-control', (_e, action: 'minimize' | 'maximize' | 'close') => {
+  handleIpc('sakura:window-control', (_e, action: 'minimize' | 'maximize' | 'close') => {
     if (!mainWindow) return;
     if (action === 'minimize') mainWindow.minimize();
     else if (action === 'maximize') {
@@ -382,29 +457,46 @@ function registerIpc() {
     }
   });
 
-  ipcMain.handle('sakura:quit', () => {
+  handleIpc('sakura:quit', () => {
     isQuitting = true;
     app.quit();
   });
 
-  ipcMain.handle('sakura:notify', (_e, payload: { title: string; body: string }) => {
-    showNotification(payload.title, payload.body);
+  handleIpc('sakura:notify', (_e, payload: { title: string; body: string }) => {
+    showNotification(String(payload?.title ?? '').slice(0, 200), String(payload?.body ?? '').slice(0, 1000));
     return true;
   });
 
-  ipcMain.handle('sakura:open-external', async (_e, url: string) => {
-    if (!/^https?:\/\//i.test(url)) return false;
-    await shell.openExternal(url);
+  handleIpc('sakura:open-external', async (_e, url: string) => {
+    if (typeof url !== 'string' || url.length > 4096) return false;
+    let parsed: URL;
+    try {
+      parsed = new URL(url);
+    } catch {
+      return false;
+    }
+    if (!/^https?:$/.test(parsed.protocol) || parsed.username || parsed.password) return false;
+    await shell.openExternal(parsed.toString());
     return true;
   });
 
-  ipcMain.handle('sakura:open-path', async (_e, targetPath: string) => {
-    if (!targetPath || !fs.existsSync(targetPath)) return false;
-    const err = await shell.openPath(targetPath);
+  // Directory-only: shell.openPath on a file would launch it with its
+  // default app (executables, scripts, .lnk/.url shortcuts included).
+  // Sakura only ever needs to reveal folders (vault/data/automation folder).
+  handleIpc('sakura:open-path', async (_e, targetPath: string) => {
+    if (typeof targetPath !== 'string' || !targetPath || targetPath.length > 4096) return false;
+    let real: string;
+    try {
+      real = fs.realpathSync(targetPath);
+      if (!fs.statSync(real).isDirectory()) return false;
+    } catch {
+      return false;
+    }
+    const err = await shell.openPath(real);
     return err === '';
   });
 
-  ipcMain.handle('sakura:pick-folder', async () => {
+  handleIpc('sakura:pick-folder', async () => {
     if (!mainWindow) return null;
     const res = await dialog.showOpenDialog(mainWindow, {
       title: 'Select Obsidian Vault or Notes Folder',
@@ -413,24 +505,39 @@ function registerIpc() {
     return res.canceled ? null : res.filePaths[0] ?? null;
   });
 
-  ipcMain.handle('sakura:save-file', async (_e, opts: { defaultName: string; content: string; filters?: Array<{ name: string; extensions: string[] }> }) => {
-    if (!mainWindow) return null;
+  handleIpc('sakura:save-file', async (_e, opts: { defaultName: string; content: string; filters?: Array<{ name: string; extensions: string[] }> }) => {
+    if (!mainWindow || typeof opts?.content !== 'string' || opts.content.length > 20_000_000) return null;
+    // The renderer suggests a name only; the user picks the real location.
+    const defaultName = path.basename(String(opts.defaultName ?? 'sakura-export.txt')).slice(0, 200) || 'sakura-export.txt';
+    const filters = Array.isArray(opts.filters)
+      ? opts.filters
+          .slice(0, 8)
+          .map((f) => ({
+            name: String(f?.name ?? 'Files').slice(0, 60),
+            extensions: (Array.isArray(f?.extensions) ? f.extensions : [])
+              .map((e) => String(e).replace(/[^a-zA-Z0-9*]/g, ''))
+              .filter(Boolean)
+              .slice(0, 16),
+          }))
+          .filter((f) => f.extensions.length > 0)
+      : [];
     const res = await dialog.showSaveDialog(mainWindow, {
-      defaultPath: opts.defaultName,
-      filters: opts.filters ?? [{ name: 'All Files', extensions: ['*'] }],
+      defaultPath: defaultName,
+      filters: filters.length ? filters : [{ name: 'All Files', extensions: ['*'] }],
     });
     if (res.canceled || !res.filePath) return null;
     fs.writeFileSync(res.filePath, opts.content, 'utf8');
     return res.filePath;
   });
 
-  ipcMain.handle('sakura:clipboard-read', () => clipboard.readText());
-  ipcMain.handle('sakura:clipboard-write', (_e, text: string) => {
-    clipboard.writeText(text);
+  handleIpc('sakura:clipboard-read', () => clipboard.readText());
+  handleIpc('sakura:clipboard-write', async (_e, text: string) => {
+    if (typeof text !== 'string' || text.length > 1_000_000) return false;
+    await clipboard.writeText(text);
     return true;
   });
 
-  ipcMain.handle('sakura:system-info', () => ({
+  handleIpc('sakura:system-info', () => ({
     hostname: os.hostname(),
     platform: os.platform(),
     arch: os.arch(),
@@ -441,38 +548,38 @@ function registerIpc() {
     uptimeHours: Math.round((os.uptime() / 3600) * 10) / 10,
   }));
 
-  ipcMain.handle('sakura:set-auto-launch', (_e, enabled: boolean) => {
+  handleIpc('sakura:set-auto-launch', (_e, enabled: boolean) => {
     try {
-      app.setLoginItemSettings({ openAtLogin: enabled });
+      app.setLoginItemSettings({ openAtLogin: enabled === true });
       return true;
     } catch {
       return false;
     }
   });
 
-  ipcMain.handle('sakura:capture-screen', () => capturePrimaryScreen());
+  handleIpc('sakura:capture-screen', () => capturePrimaryScreen());
 
-  ipcMain.handle('sakura:hud-resize', (_e, height: number) => {
-    if (!hudWindow) return;
+  handleIpc('sakura:hud-resize', (_e, height: number) => {
+    if (!hudWindow || !Number.isFinite(height)) return;
     const clamped = Math.max(88, Math.min(540, Math.round(height)));
     hudWindow.setContentSize(HUD_WIDTH, clamped);
   });
 
-  ipcMain.handle('sakura:hud-hide', () => {
+  handleIpc('sakura:hud-hide', () => {
     hudWindow?.hide();
   });
 
-  ipcMain.handle('sakura:open-main', () => {
+  handleIpc('sakura:open-main', () => {
     if (hudWindow?.isVisible()) hudWindow.hide();
     showWindow();
   });
 
-  ipcMain.handle('sakura:set-clipboard-watcher', (_e, enabled: boolean) => {
-    setClipboardWatcher(Boolean(enabled));
+  handleIpc('sakura:set-clipboard-watcher', async (_e, enabled: boolean) => {
+    await setClipboardWatcher(Boolean(enabled));
     return clipboardWatcherEnabled;
   });
 
-  ipcMain.handle('sakura:get-clipboard-history', () => getSafeClipboardPayload());
+  handleIpc('sakura:get-clipboard-history', () => getSafeClipboardPayload());
 }
 
 // Single-instance lock so everyday desktop use brings existing Sakura window forward
@@ -485,12 +592,27 @@ if (!gotLock) {
   });
 
   app.whenReady().then(async () => {
+    // Only Sakura's own renderer may use the microphone (voice input);
+    // every other permission (camera, geolocation, notifications, …) denied.
+    session.defaultSession.setPermissionRequestHandler((wc, permission, callback) => {
+      callback(permission === 'media' && isTrustedWebContents(wc));
+    });
+    session.defaultSession.setPermissionCheckHandler((wc, permission) => {
+      return permission === 'media' && !!wc && isTrustedWebContents(wc);
+    });
     const dataDir = process.env.SAKURA_DATA_DIR || app.getPath('userData');
     serverHandle = await startSakuraServer({
       port: EXPRESS_PORT,
       dataDir,
       token: sessionToken,
       onNotify: showNotification,
+      // Vault key wrapped by OS safe storage (DPAPI on Windows);
+      // migrates a legacy plaintext .sakura.key on first run.
+      vaultKeyProtector: {
+        isAvailable: () => safeStorage.isEncryptionAvailable(),
+        encryptString: (plain) => safeStorage.encryptString(plain),
+        decryptString: (encrypted) => safeStorage.decryptString(encrypted),
+      },
     });
 
     const goUrl = startGoEngine(serverHandle.vaultDir);
@@ -527,8 +649,8 @@ if (!gotLock) {
 
     // Ctrl+Shift+V opens Mini-HUD with clipboard quick-capture actions
     try {
-      globalShortcut.register('CommandOrControl+Shift+V', () => {
-        const payload = getSafeClipboardPayload();
+      globalShortcut.register('CommandOrControl+Shift+V', async () => {
+        const payload = await getSafeClipboardPayload();
         showHudWindow();
         setTimeout(() => hudWindow?.webContents.send('sakura:hud-clipboard', payload), 60);
       });

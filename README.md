@@ -54,7 +54,7 @@ Everything lives locally on your machine under Electron's `userData` directory:
 
 Files inside:
 - `sakura.db` — SQLite database (conversations, messages, memories, automations, reminders, encrypted tokens, slides, settings)
-- `.sakura.key` — local 256-bit AES key (mode `0600`)
+- `.sakura.key.enc` — local 256-bit AES key wrapped by OS safe storage (DPAPI on Windows, Keychain on macOS, libsecret/kwallet on Linux) via Electron `safeStorage`. A legacy plaintext `.sakura.key` from older versions is migrated automatically on first run and then deleted; the key itself does not change, so stored tokens keep working. Running the standalone server without Electron falls back to the legacy plaintext key file (dev/headless only) and cannot read a wrapped key.
 - `vault/` — plain `.md` Markdown notes (Obsidian-compatible; you can also link an external Obsidian Vault folder in the Vault tab)
 
 ## Build & Package for Windows and Linux

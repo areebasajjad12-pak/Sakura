@@ -110,7 +110,7 @@ function formatToolLabel(tc: ToolCallRecord): string {
     case 'get_git_status':
       return `Checked git status${typeof res.folder === 'string' ? ` · ${res.folder.split(/[\\/]/).pop()}` : ''}`;
     case 'run_saved_automation':
-      if (res.confirmationRequired) return `Confirm script · ${String(res.name ?? '')}`;
+      if (res.confirmationRequired) return `Confirm ${String(res.actionType ?? 'automation')} · ${String(res.name ?? '')}`;
       return `Ran ${String(res.ran ?? 'automation')}`;
     default:
       return `Used ${tc.name}`;
@@ -130,6 +130,14 @@ const ToolCallPill: React.FC<{ tc: ToolCallRecord }> = ({ tc }) => {
       setRunState('running');
       try {
         const out = await api.runAutomation(String(res.automationId));
+        if (out.output.startsWith('OPEN_URL:')) {
+          const target = out.output.slice('OPEN_URL:'.length);
+          if (window.sakura) void window.sakura.openExternal(target);
+          else window.open(target, '_blank', 'noopener,noreferrer');
+        } else if (out.output.startsWith('OPEN_FOLDER:')) {
+          const folder = out.output.slice('OPEN_FOLDER:'.length);
+          if (window.sakura?.openPath) void window.sakura.openPath(folder);
+        }
         setRunOutput(out.output);
         setRunState(out.status === 'ok' ? 'done' : 'error');
       } catch (err) {
@@ -142,12 +150,12 @@ const ToolCallPill: React.FC<{ tc: ToolCallRecord }> = ({ tc }) => {
         <div className="flex items-center justify-between gap-2">
           <span className="flex items-center gap-1.5 font-medium text-amber-200">
             <ShieldAlert className="w-4 h-4 shrink-0" />
-            Confirm local script: <strong>{String(res.name ?? 'Automation')}</strong>
+            Confirm {String(res.actionType ?? 'automation')}: <strong>{String(res.name ?? 'Automation')}</strong>
           </span>
         </div>
-        {typeof res.scriptPath === 'string' && (
+        {(typeof res.detail === 'string' || typeof res.scriptPath === 'string') && (
           <div className="font-mono text-xs text-amber-100/80 break-all bg-black/25 rounded-lg px-2 py-1">
-            {res.scriptPath}
+            {String(res.detail ?? res.scriptPath)}
           </div>
         )}
         {runState === 'idle' && (
@@ -169,7 +177,7 @@ const ToolCallPill: React.FC<{ tc: ToolCallRecord }> = ({ tc }) => {
           </div>
         )}
         {runState === 'running' && (
-          <div className="text-xs font-mono text-amber-200">Running script…</div>
+          <div className="text-xs font-mono text-amber-200">Running…</div>
         )}
         {(runState === 'done' || runState === 'error') && (
           <div className="space-y-1">
